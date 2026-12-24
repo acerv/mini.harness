@@ -17,6 +17,8 @@
 
 mod config;
 
+use config::{Config, GenericConfig};
+
 use std::io::{self, IsTerminal, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -32,8 +34,8 @@ use mh_core::oauth::flow::Login;
 use mh_core::oauth::{OAuthProvider, OAuthStore};
 use mh_core::tools::{Engine, OutputFiles, Searcher, ToolContext, WebClient};
 use mh_core::{
-    Agent, AuthConfig, Command, Error, Event, Installed, OutputSchema, Permission, Permissions,
-    SessionData, SessionStore, Skill, Skills, Thinking, TokenUsage,
+    Agent, AuthConfig, Command, Error, Event, Installed, OutputSchema, SessionData, SessionStore,
+    Skill, Skills, Thinking, TokenUsage,
 };
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, BufReader};
 use tokio::runtime::Runtime;
@@ -54,12 +56,8 @@ pub struct Args {
     model: Option<String>,
 
     /// Thinking effort: default, off, low, medium, high, xhigh, max
-    #[arg(long, env = "MH_THINKING", value_name = "LEVEL")]
+    #[arg(long, value_name = "LEVEL")]
     thinking: Option<Thinking>,
-
-    /// Compact at this many prompt tokens, 0 disables [default: 100000]
-    #[arg(long, env = "MH_AUTO_COMPACT_TOKENS", value_name = "TOKENS")]
-    auto_compact_tokens: Option<u64>,
 
     /// Continue the latest session in this folder
     #[arg(
@@ -88,18 +86,6 @@ pub struct Args {
     #[arg(long)]
     no_session: bool,
 
-    /// Let web_fetch reach only HOST (repeatable)
-    #[arg(long, value_name = "HOST")]
-    web_host: Vec<String>,
-
-    /// Search with this SearXNG instance instead of DuckDuckGo
-    #[arg(long, value_name = "URL")]
-    searxng_url: Option<String>,
-
-    /// Pass environment variable NAME to commands (repeatable)
-    #[arg(long, value_name = "NAME")]
-    pass_env: Vec<String>,
-
     /// Config file [default: ~/.mh/config.toml]
     #[arg(long, env = config::ENV, value_name = "PATH")]
     config: Option<PathBuf>,
@@ -115,23 +101,6 @@ pub struct Args {
     /// Install or update the bundled skills, then exit
     #[arg(long, conflicts_with_all = ["login", "logout", "prompt"])]
     install_skills: bool,
-
-    /// Run TOOL without asking (repeatable)
-    #[arg(long, value_name = "TOOL")]
-    allow_tool: Vec<String>,
-
-    /// Ask before each call of TOOL (repeatable)
-    #[arg(long, value_name = "TOOL")]
-    ask_tool: Vec<String>,
-
-    /// Do not offer TOOL to the model (repeatable)
-    #[arg(long, value_name = "TOOL")]
-    deny_tool: Vec<String>,
-
-    /// The permissions of the config file, which the options above replace
-    /// tool by tool.
-    #[arg(skip)]
-    config_permissions: config::PermissionsConfig,
 
     /// Answer with JSON matching this JSON Schema
     #[arg(long, value_name = "FILE")]
@@ -151,7 +120,7 @@ fn main() -> ExitCode {
     }
 }
 
-fn launch(mut args: Args) -> Result<ExitCode, Error> {
+fn launch(args: Args) -> Result<ExitCode, Error> {
     // Before any key or token is read.
     protect_self()?;
     if args.install_skills {
@@ -165,8 +134,8 @@ fn launch(mut args: Args) -> Result<ExitCode, Error> {
     } else if let Some(provider) = args.logout {
         runtime.block_on(logout(provider))?;
     } else {
-        let defaults = apply_config(&mut args)?;
-        return run_until_signal(runtime, args, defaults);
+        let config = load_config(&args)?;
+        return run_until_signal(runtime, args, config);
     }
     Ok(ExitCode::SUCCESS)
 }
@@ -259,45 +228,23 @@ async fn logout(provider: OAuthProvider) -> Result<(), Error> {
     Ok(())
 }
 
-/// What the config file picks when neither the command line nor a resumed
-/// session does.
-#[derive(Default)]
-struct Defaults {
-    model: Option<String>,
-    thinking: Option<Thinking>,
-}
-
-/// Add the settings of the config file to `args`, and return the config's
-/// defaults so resumed sessions keep their own model and thinking effort
-/// unless `--model` or `--thinking` was explicitly set.
-fn apply_config(args: &mut Args) -> Result<Defaults, Error> {
-    let (path, required) = match args.config.take() {
-        Some(path) => (path, true),
-        None => match config::default_path() {
-            Some(path) => (path, false),
-            None => return Ok(Defaults::default()),
-        },
-    };
-    let config = config::load(&path, required)?;
-    let generic = config.generic;
-    args.auto_compact_tokens = args.auto_compact_tokens.or(generic.auto_compact_tokens);
-    args.searxng_url = args.searxng_url.take().or(generic.searxng_url);
-    args.web_host.extend(generic.web_hosts);
-    args.pass_env.extend(generic.pass_env);
-    args.config_permissions = config.permissions;
-    Ok(Defaults {
-        model: generic.model,
-        thinking: generic.thinking,
-    })
+/// The config file `--config` names, else the default one when `HOME` is
+/// set.
+fn load_config(args: &Args) -> Result<Config, Error> {
+    match (&args.config, config::default_path()) {
+        (Some(path), _) => config::load(path, true),
+        (None, Some(path)) => config::load(&path, false),
+        (None, None) => Ok(Config::default()),
+    }
 }
 
 /// [`run`] on `runtime`, leaving with `128 + signal` when a signal stopped it.
-fn run_until_signal(runtime: Runtime, args: Args, defaults: Defaults) -> Result<ExitCode, Error> {
+fn run_until_signal(runtime: Runtime, args: Args, config: Config) -> Result<ExitCode, Error> {
     let signals = {
         let _runtime = runtime.enter();
         Signals::listen()?
     };
-    let res = runtime.block_on(run(args, defaults, signals.clone()));
+    let res = runtime.block_on(run(args, config, signals.clone()));
     let Some(signal) = signals.received() else {
         return res;
     };
@@ -309,7 +256,7 @@ fn run_until_signal(runtime: Runtime, args: Args, defaults: Defaults) -> Result<
     Ok(ExitCode::from(128 + signal as u8))
 }
 
-async fn run(args: Args, defaults: Defaults, mut signals: Signals) -> Result<ExitCode, Error> {
+async fn run(args: Args, config: Config, mut signals: Signals) -> Result<ExitCode, Error> {
     let cwd = std::env::current_dir()?;
     let schema = args.output_schema.as_deref().map(read_schema).transpose()?;
     // Standard input may never end: a signal stops the wait.
@@ -341,16 +288,16 @@ async fn run(args: Args, defaults: Defaults, mut signals: Signals) -> Result<Exi
         thinking,
         history,
         mut session,
-    } = open_session(&args, &cwd, &defaults)?;
+    } = open_session(&args, &cwd, &config.generic)?;
 
     let agent = Agent::with_client(client, &model)
         .with_oauth(oauth)
         .with_thinking(thinking)
         .with_system(system)
         .with_history(history)
-        .with_tool_context(tool_context(&args))
+        .with_tool_context(tool_context(&config.generic.pass_env))
         .with_skills(skills.skills);
-    let mut agent = with_options(agent, &args)?;
+    let mut agent = with_settings(agent, &config)?;
 
     for warning in skills.warnings.iter().chain(&commands.warnings) {
         eprintln!("warning: {}", printable(warning));
@@ -457,8 +404,10 @@ struct Opened {
 }
 
 /// Open the session `args` ask for in `cwd`: the last one, the one named,
-/// or a new one using `defaults` for what `args` do not name.
-fn open_session(args: &Args, cwd: &Path, defaults: &Defaults) -> Result<Opened, Error> {
+/// or a new one using `defaults` for what `args` do not name. A resumed
+/// session keeps its own model and thinking effort unless `args` name
+/// others.
+fn open_session(args: &Args, cwd: &Path, defaults: &GenericConfig) -> Result<Opened, Error> {
     let store = (!args.no_session)
         .then(config::sessions_dir)
         .flatten()
@@ -495,7 +444,7 @@ fn open_loaded_session(
     store: SessionStore,
     data: SessionData,
     args: &Args,
-    defaults: &Defaults,
+    defaults: &GenericConfig,
 ) -> Result<Opened, Error> {
     let model = args.model.as_deref().unwrap_or(&data.meta.model);
     // Sessions saved before it was recorded use the default.
@@ -515,49 +464,29 @@ fn open_loaded_session(
 }
 
 /// How the tools run: commands get only the environment variables
-/// [`command_env`] keeps, and the files holding their whole output go
-/// with this process.
-fn tool_context(args: &Args) -> ToolContext {
+/// [`command_env`] keeps, plus `pass_env`, and the files holding their
+/// whole output go with this process.
+fn tool_context(pass_env: &[String]) -> ToolContext {
     let mut tools = ToolContext::default();
-    tools.bash.env = Some(command_env(std::env::vars_os(), &args.pass_env));
+    tools.bash.env = Some(command_env(std::env::vars_os(), pass_env));
     tools.bash.output_files = Some(OutputFiles::default());
     tools
 }
 
-/// The permission of each tool: what the config file says, then what the
-/// options say. In each, `deny` wins over `ask`, which wins over `allow`.
-fn permissions(args: &Args) -> Result<Permissions, Error> {
-    let config = &args.config_permissions;
-    let rules = [
-        (&config.allow, Permission::Allow),
-        (&config.ask, Permission::Ask),
-        (&config.deny, Permission::Deny),
-        (&args.allow_tool, Permission::Allow),
-        (&args.ask_tool, Permission::Ask),
-        (&args.deny_tool, Permission::Deny),
-    ];
-    let mut permissions = Permissions::default();
-    for (tools, permission) in rules {
-        for tool in tools {
-            permissions.set(tool, permission)?;
-        }
-    }
-    Ok(permissions)
-}
-
-/// `agent` with what `args` turn on: the size to compact at, the web
-/// tools, and the permissions of the tools.
-fn with_options(mut agent: Agent, args: &Args) -> Result<Agent, Error> {
-    agent = agent.with_permissions(permissions(args)?);
-    if let Some(tokens) = args.auto_compact_tokens {
+/// `agent` with what `config` sets: the permissions of the tools, the
+/// size to compact at, and the web tools.
+fn with_settings(mut agent: Agent, config: &Config) -> Result<Agent, Error> {
+    let generic = &config.generic;
+    agent = agent.with_permissions(config.permissions.permissions()?);
+    if let Some(tokens) = generic.auto_compact_tokens {
         agent = agent.with_auto_compact(Some(tokens));
     }
-    let searcher = match &args.searxng_url {
+    let searcher = match &generic.searxng_url {
         Some(url) => Searcher::new(Engine::Searxng, url)?,
         None => Searcher::duckduckgo()?,
     };
     Ok(agent
-        .with_web_fetch(WebClient::new(&args.web_host)?)
+        .with_web_fetch(WebClient::new(&generic.web_hosts)?)
         .with_web_search(searcher))
 }
 

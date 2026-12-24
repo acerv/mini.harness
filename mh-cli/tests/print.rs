@@ -140,24 +140,12 @@ fn goes_on_when_nobody_reads_its_output() {
 
 #[test]
 fn commands_get_no_api_keys() {
-    let command = "echo \"key=$GENAI_1_API_KEY cc=$CC path=${PATH:+set}\"";
-    let call = || tool_call("bash", json!({ "command": command }));
+    let command = "echo \"key=$GENAI_1_API_KEY path=${PATH:+set}\"";
+    let call = tool_call("bash", json!({ "command": command }));
 
-    let (_, requests) = run_mh(&["env"], "", vec![call(), text("done")]);
+    let (_, requests) = run_mh(&["env"], "", vec![call, text("done")]);
     let result = last_tool_result(&requests[1]);
-    assert!(result.contains("key= cc= path=set"), "{result}");
-
-    let (port, server) = start_mock(vec![call(), text("done")]);
-    let mut child = mock_env(&mut mh(tempdir().path()), port)
-        .args(["--model", MODEL, "--no-session", "--pass-env", "CC", "env"])
-        .env("CC", "clang")
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .spawn()
-        .unwrap();
-    assert!(child.wait().unwrap().success());
-    let result = last_tool_result(&server.join().unwrap()[1]);
-    assert!(result.contains("key= cc=clang path=set"), "{result}");
+    assert!(result.contains("key= path=set"), "{result}");
 }
 
 #[test]
@@ -404,28 +392,22 @@ fn schema_with_an_unknown_keyword_is_refused() {
 fn tools_denied_or_needing_an_approval_are_not_offered() {
     let cwd = tempdir();
     let config = cwd.path().join("config.toml");
-    let permissions = "[permissions]\nask = [\"bash\", \"edit\"]\ndeny = [\"write\", \"ls\"]\n";
+    // A tool in several lists gets the strictest.
+    let permissions = "[permissions]\nallow = [\"edit\", \"ls\"]\n\
+                       ask = [\"bash\", \"edit\"]\ndeny = [\"write\"]\n";
     std::fs::write(&config, permissions).unwrap();
     let config = config.to_str().unwrap();
     let args = ["--no-session", "--config", config, "hello"];
-    // The options replace the config tool by tool.
-    let options = ["--allow-tool", "edit", "--allow-tool", "ls"];
     let (port, server) = start_mock(vec![text("done")]);
 
-    let out = spawn_mh(
-        &tempdir(),
-        &cwd,
-        &[&args[..], &options[..]].concat(),
-        "",
-        port,
-    );
+    let out = spawn_mh(&tempdir(), &cwd, &args, "", port);
 
     assert!(out.status.success(), "{out:?}");
     let names = tool_names(&server.join().unwrap()[0]);
     for (tool, offered) in [
         ("bash", false),
         ("write", false),
-        ("edit", true),
+        ("edit", false),
         ("ls", true),
     ] {
         assert_eq!(
@@ -439,11 +421,14 @@ fn tools_denied_or_needing_an_approval_are_not_offered() {
 #[test]
 fn permission_for_an_unknown_tool_is_refused() {
     let home = tempdir();
+    let config = home.path().join("config.toml");
+    std::fs::write(&config, "[permissions]\ndeny = [\"shell\"]\n").unwrap();
     let out = mh(home.path())
-        .args(["--deny-tool", "shell", "hello"])
+        .args(["--config", config.to_str().unwrap(), "hello"])
         .output()
         .unwrap();
 
     assert_eq!(out.status.code(), Some(1), "{out:?}");
-    assert!(stderr(&out).contains("unknown tool `shell`"), "{out:?}");
+    let error = format!("{}: unknown tool `shell`", config.display());
+    assert!(stderr(&out).contains(&error), "{out:?}");
 }

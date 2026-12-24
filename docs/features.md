@@ -61,15 +61,15 @@ refused, so that no answer passes a rule nobody checked.
   `~/.mh/sessions`. They are appended to as they go, and rewritten without
   the replaced messages on compaction, so long ones stay small enough to
   resume.
-- `--continue` goes on with the latest session of the folder, `--resume
-ID` with any of them. A resumed session keeps its model and thinking
+- `--continue` goes on with the latest session of the folder,
+  `--resume ID` with any of them. A resumed session keeps its model and thinking
   effort, unless `--model` or `--thinking` asks for another.
 - `--fork` goes on in a copy of the session, so you can try another
   direction: the session it copies stays as it was. Only the conversation
   is copied, not the files.
 - `--no-session` reads and writes no session.
 - The conversation is compacted when the prompt tokens reach
-  `--auto-compact-tokens` (100K by default): the model sums it up, and the
+  `auto_compact_tokens` (100K by default): the model sums it up, and the
   summary replaces it.
 - When the provider refuses a request as larger than the context window,
   the outputs of old tool calls are dropped from the conversation and the
@@ -103,12 +103,11 @@ you.
   time. Other tasks run one at a time.
 - `web_fetch` reads a web page as Markdown (or raw with `raw: true`), 24 KB
   at a time. It reaches public addresses only, unless hosts are listed
-  with `--web-host` (or `web_hosts`): then it reaches only those and their
+  in `web_hosts`: then it reaches only those and their
   subdomains, private addresses included. This limits `web_fetch`, not
   the commands of `bash`.
 - `web_search` returns the titles, URLs and snippets of up to 10 results.
-  It asks DuckDuckGo, or the SearXNG instance set with `--searxng-url` (or
-  `searxng_url`).
+  It asks DuckDuckGo, or the SearXNG instance set with `searxng_url`.
 - `skill` returns the `SKILL.md` of a skill and its folder, up to 64 KB.
   It is offered when there are skills.
 - Tool results are bounded JSON, with `{"error": "..."}` responses so the
@@ -117,7 +116,7 @@ you.
 ## Permissions
 
 Every tool runs without asking unless the `[permissions]` section of the
-config file, or the matching options, say otherwise:
+config file says otherwise:
 
 ```toml
 [permissions]
@@ -125,15 +124,14 @@ ask = ["bash", "write", "edit"]
 deny = ["web_search"]
 ```
 
-- `deny` (`--deny-tool`): the model does not get the tool.
-- `ask` (`--ask-tool`): each call waits for your answer. `mh` runs one
-  prompt with nobody to ask, so these tools are not offered; the terminal
-  UI will ask.
-- `allow` (`--allow-tool`): the tool runs, which is the default. The
-  option is of use to lift, for one run, what the config file says.
+- `deny`: the model does not get the tool.
+- `ask`: each call waits for your answer. `mh` runs one prompt with
+  nobody to ask, so these tools are not offered; the terminal UI will ask.
+- `allow`: the tool runs, which is the default.
 
 A tool in several lists gets the strictest, and an unknown tool name is an
-error. The options replace the config file tool by tool.
+error. For other permissions in one run, such as a script that must not
+run commands, give another file with `--config`.
 
 This is a convenience, not a boundary: `mh` has no sandbox, and a command
 the model runs can do what you can.

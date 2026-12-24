@@ -43,6 +43,11 @@ variables replace `HARNESS_*`.
   `--deny-read`, `--allow-connect`, `--network`, `--allow-host`,
   `--max-processes`, `--tmp-size`, `--max-memory`, and the `[sandbox]`
   section.
+- Options that repeat a config key, but `--model` and `--thinking`:
+  `--auto-compact-tokens`, `--web-host`, `--searxng-url`, `--pass-env`,
+  `--allow-tool`, `--ask-tool`, `--deny-tool`, and the variables
+  `MH_THINKING` and `MH_AUTO_COMPACT_TOKENS`. They rarely change from one
+  run to the next, and `--config` picks another file when they do.
 - Refusing to run as root, and gating the web tools behind `--network`:
   the web tools are always offered.
 - The symlink check on `AGENTS.md`: a symlinked `AGENTS.md` is followed.
@@ -66,7 +71,7 @@ variables replace `HARNESS_*`.
 
 - Agent: streaming, thinking levels, retry with backoff and `Retry-After`,
   parallel read-only tools, plan mode and steering kept in the API.
-- Compaction: automatic at `--auto-compact-tokens`, pruning of old tool
+- Compaction: automatic at `auto_compact_tokens`, pruning of old tool
   outputs when the context is too large.
 - Tools: `read` (with images), `write`, `edit`, `ls`, `find`, `grep`,
   `bash`, `todo`, `task` (subagents, read-only ones in parallel),
@@ -74,19 +79,19 @@ variables replace `HARNESS_*`.
 - `AGENTS.md` from `~/.mh`, the repository root and the current folder.
 - Skills, bundled skills (`--install-skills`), custom commands
   (`mh "/review the last commit"`).
-- Permissions: `allow` and `deny`, from the config file and the options.
+- Permissions: `allow` and `deny`, from the config file.
 - Sessions: JSONL per folder, `--continue`, `--resume ID`, `--fork`,
   `--no-session`.
 - Auth: `auth.toml`, environment variables, `--login`/`--logout anthropic`.
 - `--output-schema FILE`.
 - Model discovery, kept in `mh-core` for the model switch of the TUI.
-- `web_fetch` refuses private addresses, and `--web-host` (or
-  `web_hosts` in the config) limits it to the hosts given.
+- `web_fetch` refuses private addresses, and `web_hosts` in the config
+  limits it to the hosts given.
 - The symlink checks on skills, commands, bundled skills and private
   files.
 - The API keys `mh` holds stay out of reach of commands: they get a
   filtered environment (`PATH`, `HOME`, `USER`, `LOGNAME`, `SHELL`,
-  `LANG`, `TERM`, `LC_*`, plus `--pass-env NAME`), and `mh` makes itself
+  `LANG`, `TERM`, `LC_*`, plus `pass_env`), and `mh` makes itself
   non-dumpable so they cannot read its memory. The files of `~/.mh` stay
   readable to them, as there is no sandbox to hide them.
 

@@ -12,7 +12,8 @@ tools run as you, in the `mh` process. The terminal UI comes next. See the
   [Tools](docs/features.md#tools).
 - Sessions you can continue, resume or fork, compacted as they grow.
 - Skills, bundled ones included, and custom commands.
-- One short config file, and an option for each setting.
+- One short config file, with options for the model and the thinking
+  effort.
 - Any provider supported by `genai`, plus a Claude subscription login.
 
 ## Install

@@ -5,10 +5,10 @@
 //!
 //! ```toml
 //! [generic]
-//! # Default model when `--model` / `MH_MODEL` is not set.
+//! # Model when `--model` / `MH_MODEL` is not set.
 //! model = "deepseek-chat"
-//! # Default thinking effort: "default", "off", "low", "medium", "high",
-//! # "xhigh", or "max".
+//! # Thinking effort when `--thinking` is not set: "default", "off",
+//! # "low", "medium", "high", "xhigh", or "max".
 //! thinking = "medium"
 //! # Auto-compact context at this many prompt tokens (`0` disables it).
 //! auto_compact_tokens = 100000
@@ -32,12 +32,14 @@
 //! deny = ["web_search"]
 //! ```
 //!
-//! Lists add up with the matching command-line options.
+//! Only the model and the thinking effort also have options, as they
+//! change from one run to the next; for the rest, `--config` picks
+//! another file.
 
 use std::io::{ErrorKind, Write};
 use std::path::{Path, PathBuf};
 
-use mh_core::{Error, Thinking};
+use mh_core::{Error, Permission, Permissions, Thinking};
 use serde::{Deserialize, Serialize};
 
 /// Environment variable naming the config file, like `--config`.
@@ -74,36 +76,54 @@ impl Default for Config {
 #[derive(Debug, Default, Deserialize, Serialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct GenericConfig {
-    /// Default model when `--model` / `MH_MODEL` is not set.
+    /// Model when `--model` / `MH_MODEL` is not set.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub model: Option<String>,
-    /// Default thinking effort (`default`, `off`, `low` ... `max`).
+    /// Thinking effort when `--thinking` is not set (`default`, `off`,
+    /// `low` ... `max`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub thinking: Option<Thinking>,
     /// Prompt-token threshold that triggers auto-compaction (`0` disables it).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub auto_compact_tokens: Option<u64>,
-    /// SearXNG instance for web searches, like `--searxng-url`.
+    /// SearXNG instance for web searches, instead of DuckDuckGo.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub searxng_url: Option<String>,
-    /// Only hosts `web_fetch` reaches, like `--web-host`.
+    /// Only hosts `web_fetch` reaches; any public host when empty.
     pub web_hosts: Vec<String>,
-    /// Also passed to commands, like `--pass-env`.
+    /// Environment variables also passed to commands.
     pub pass_env: Vec<String>,
 }
 
 /// The `[permissions]` section: tools by name. A tool in several lists
-/// gets the strictest, and the matching command-line options replace what
-/// is here tool by tool.
+/// gets the strictest.
 #[derive(Debug, Default, Deserialize, Serialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct PermissionsConfig {
-    /// Run without asking, like `--allow-tool`.
+    /// Run without asking.
     pub allow: Vec<String>,
-    /// Wait for an approval, like `--ask-tool`.
+    /// Wait for an approval.
     pub ask: Vec<String>,
-    /// Not offered, like `--deny-tool`.
+    /// Not offered.
     pub deny: Vec<String>,
+}
+
+impl PermissionsConfig {
+    /// The permission of each tool; an unknown tool is an error.
+    pub fn permissions(&self) -> Result<Permissions, Error> {
+        let mut permissions = Permissions::default();
+        // From the loosest, so that the strictest is set last.
+        for (tools, permission) in [
+            (&self.allow, Permission::Allow),
+            (&self.ask, Permission::Ask),
+            (&self.deny, Permission::Deny),
+        ] {
+            for tool in tools {
+                permissions.set(tool, permission)?;
+            }
+        }
+        Ok(permissions)
+    }
 }
 
 /// State directory (`~/.mh`).
@@ -178,6 +198,8 @@ pub fn load(path: &Path, required: bool) -> Result<Config, Error> {
             *model = trimmed.to_owned();
         }
     }
+    // Now, so that the error names the file.
+    config.permissions.permissions().map_err(|e| error(&e))?;
     Ok(config)
 }
 

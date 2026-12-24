@@ -199,16 +199,15 @@ fn wrong_model_and_thinking_are_rejected() {
 #[test]
 fn web_hosts_are_accepted_and_validated() {
     let home = tempdir();
-    let args = ["--web-host", "localhost"];
     write_default(home.path(), "[generic]\nweb_hosts = [\"docs.rs\"]\n");
-    let out = run_prompt(home.path(), &args);
+    let out = run_prompt(home.path(), &[]);
     assert!(out.status.success(), "{out:?}");
 
     write_default(
         home.path(),
         "[generic]\nweb_hosts = [\"https://docs.rs\"]\n",
     );
-    let out = run_prompt(home.path(), &args);
+    let out = run_prompt(home.path(), &[]);
     assert!(!out.status.success());
     assert!(
         stderr(&out).contains("https://docs.rs is not a host name"),
@@ -231,14 +230,10 @@ fn searxng_url_is_accepted_and_validated() {
     let out = run_prompt(home.path(), &[]);
     assert!(!out.status.success());
     assert!(stderr(&out).contains("nope"), "{}", stderr(&out));
-
-    // The option wins over the file.
-    let out = run_prompt(home.path(), &["--searxng-url", "http://localhost:8888"]);
-    assert!(out.status.success(), "{out:?}");
 }
 
 #[test]
-fn pass_env_comes_from_file_too() {
+fn pass_env_reaches_commands() {
     let home = tempdir();
     write_default(home.path(), "[generic]\npass_env = [\"CC\"]\n");
     let call = tool_call("bash", json!({ "command": "echo \"cc=$CC\"" }));
