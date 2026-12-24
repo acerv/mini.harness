@@ -1,22 +1,79 @@
 # mini.harness
 
 A small coding agent for the terminal, for Linux. `mh` runs one prompt with
-the tools a coding agent needs, then exits. Tools run as you, with no
-sandbox: review what the model does like any patch.
+the tools a coding agent needs, then exits.
 
-It restarts [harness](https://github.com/acerv/kluis) without the sandbox.
-The terminal UI comes next. See the [plan](docs/plan.md).
+It restarts [harness](https://github.com/acerv/kluis) without the sandbox:
+tools run as you, in the `mh` process. The terminal UI comes next. See the
+[plan](docs/plan.md).
+
+- The tools a coding agent needs: read, search and edit files, run
+  commands, hand work to subagents, search the web and fetch pages. See
+  [Tools](docs/features.md#tools).
+- Sessions you can continue, resume or fork, compacted as they grow.
+- Skills, bundled ones included, and custom commands.
+- One short config file, and an option for each setting.
+- Any provider supported by `genai`, plus a Claude subscription login.
+
+## Install
+
+`mh` needs Linux and a recent stable Rust toolchain.
 
 ```sh
-mh "fix the typo in README.md"
-git diff | mh "review this"
+cargo install --path mh-cli
+export DEEPSEEK_API_KEY="sk-..."
 ```
 
-| Crate      | Holds                                                    |
-| ---------- | -------------------------------------------------------- |
-| `mh-tools` | The tools: read, write, edit, ls, find, grep, bash, todo |
-| `mh-core`  | Agent loop, auth, sessions, skills, web tools            |
-| `mh-cli`   | The `mh` binary                                          |
+## Usage
+
+```sh
+mh "fix the typo in README.md"                 # one prompt
+git diff | mh "review this"                    # standard input appended
+mh -c "now add a test"                         # continue the latest session
+mh --resume ID --fork "try another way"        # go on in a copy of a session
+mh --output-schema todo.json "list the TODOs"  # a JSON value matching a JSON Schema
+mh --model ollama::qwen2.5-coder "explain this function"
+mh --login anthropic                           # use a Claude subscription instead
+mh --install-skills                            # install the skills that come with mh
+```
+
+Settings live in `~/.mh/config.toml`:
+
+```toml
+[generic]
+model = "ollama::qwen2.5-coder"  # a local model, no API key needed
+thinking = "medium"              # default, off, low, medium, high, xhigh or max
+pass_env = ["CC", "CFLAGS"]      # also passed to commands
+
+[permissions]
+deny = ["web_search"]            # tools the model does not get
+```
+
+All settings are listed in [Configuration](docs/configuration.md).
+
+## Security model
+
+There is no sandbox. The model can read, change and run what you can, and
+reach any address through `bash`. Use `mh` on projects you trust, and
+review what it changes like any patch: build scripts, Makefiles,
+`.cargo/config.toml`, `package.json` scripts and git hooks run as you when
+you build, test or commit.
+
+`mh` keeps the API keys of its environment and memory from the model's
+commands: they get a filtered environment, and `mh` makes itself
+non-dumpable. Files are another matter: a command can read
+`~/.mh/auth.toml` and `~/.mh/oauth.toml` like any file of yours. See
+[Environment of commands](docs/configuration.md#environment-of-commands).
+
+## Documentation
+
+- [Configuration](docs/configuration.md): settings, options, environment
+  variables and API keys
+- [Features](docs/features.md): running a prompt, agent, sessions, tools,
+  permissions, skills and commands
+- [Architecture](docs/architecture.md): crates and design choices
+- [Plan](docs/plan.md): what mini.harness keeps from harness, and what
+  comes next
 
 ## License
 

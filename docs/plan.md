@@ -17,15 +17,16 @@ later, as `mh-tui`. Until then `mh` runs one prompt and exits.
 
 ## Layout
 
-| Crate      | From harness                       | Holds                                                                                    |
-| ---------- | ---------------------------------- | ---------------------------------------------------------------------------------------- |
-| `mh-tools` | `harness-exec`, without sandbox    | `read`, `write`, `edit`, `ls`, `find`, `grep`, `bash`, `todo`, diff, seen files, dispatch |
-| `mh-core`  | `harness-core`                     | Agent loop, retry, auth, OAuth, models, prompt, sessions, skills, commands, host tools   |
-| `mh-cli`   | the print mode of `harness-tui`    | A library and the `mh` binary: options, config, one prompt                               |
+| Crate      | From harness                    | Holds                                                                                     |
+| ---------- | ------------------------------- | ----------------------------------------------------------------------------------------- |
+| `mh-tools` | `harness-exec`, without sandbox | `read`, `write`, `edit`, `ls`, `find`, `grep`, `bash`, `todo`, diff, seen files, dispatch |
+| `mh-core`  | `harness-core`                  | Agent loop, retry, auth, OAuth, models, prompt, sessions, skills, commands, host tools    |
+| `mh-cli`   | the print mode of `harness-tui` | A library and the `mh` binary: options, config, one prompt                                |
 
-`mh-cli` is a library too, so that `mh-tui` can reuse its config, session,
-statistics and signal code. `mh-tui` will depend on `mh-core` and add the UI, the interactive chat,
-`/undo`, `/diff` and the session picker.
+`mh-tui` will depend on `mh-core` and add the UI, the interactive chat,
+`/undo`, `/diff` and the session picker. `mh-cli` is a library too, so
+that `mh-tui` can reuse its session saving, statistics, signal handling
+and the protection of the API keys.
 
 Files live in `~/.mh`: `config.toml`, `auth.toml`, `oauth.toml`,
 `AGENTS.md`, `skills/`, `commands/`, `sessions/`. `MH_*` environment
@@ -83,10 +84,11 @@ variables replace `HARNESS_*`.
   `web_hosts` in the config) limits it to the hosts given.
 - The symlink checks on skills, commands, bundled skills and private
   files.
-- The API keys stay out of reach of commands: they get a filtered
-  environment (`PATH`, `HOME`, `USER`, `LOGNAME`, `SHELL`, `LANG`, `TERM`,
-  `LC_*`, plus `--pass-env NAME`), and `mh` makes itself non-dumpable so
-  they cannot read its memory.
+- The API keys `mh` holds stay out of reach of commands: they get a
+  filtered environment (`PATH`, `HOME`, `USER`, `LOGNAME`, `SHELL`,
+  `LANG`, `TERM`, `LC_*`, plus `--pass-env NAME`), and `mh` makes itself
+  non-dumpable so they cannot read its memory. The files of `~/.mh` stay
+  readable to them, as there is no sandbox to hide them.
 
 ## Command line
 

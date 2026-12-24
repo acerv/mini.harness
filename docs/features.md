@@ -1,0 +1,235 @@
+# Features
+
+## Running a prompt
+
+`mh` runs one prompt, then exits. The prompt is the arguments, then what
+standard input holds when it is not a terminal (up to 4 MiB), after a
+blank line:
+
+```sh
+mh "fix the typo in README.md"
+git diff | mh "review this"
+mh < task.md
+```
+
+- The text of the model goes to standard output as it comes. Each tool
+  call shows as one line, `→ bash {"command":"cargo test"}`, and its
+  result as another, both cut short.
+- Notices go to standard error: retries, compactions, a reply cut at the
+  token limit, warnings about skills and commands.
+- Exit codes: 0 when the prompt ended well, 1 when it failed, 2 on a wrong
+  command line, and 128 plus the signal when one stopped it.
+- Ctrl-C, `SIGTERM` or `SIGHUP` stops the prompt, kills the commands it
+  runs and saves the session so far.
+- No prompt and no standard input is an error.
+
+### Structured answers
+
+`--output-schema FILE` makes the answer a JSON value matching the JSON
+Schema in `FILE`. The schema is added to the prompt and the answer is
+checked: `mh` asks once more with what is wrong, then fails with exit
+code 1. Only the value is printed, on one line:
+
+```sh
+mh --output-schema todo.json "list the TODOs" | jq .
+```
+
+The keywords checked are `type`, `enum`, `const`, `properties`,
+`required`, `additionalProperties`, `items`, `minItems`, `maxItems`,
+`minimum`, `maximum`, `minLength`, `maxLength`, `anyOf`, `oneOf` and
+`allOf`. A schema using any other, such as `$ref` or `pattern`, is
+refused, so that no answer passes a rule nobody checked.
+
+## Agent
+
+- Streaming replies, with configurable thinking effort.
+- Rate limits, overloaded servers and dropped connections are retried up to
+  five times with exponential backoff (1 s to 16 s), honoring `Retry-After`.
+- Read-only tools (`read`, `ls`, `find`, `grep`) run in parallel.
+- `AGENTS.md` instructions are loaded from `~/.mh/AGENTS.md`, the
+  repository root, and the current folder. A symlinked `AGENTS.md` is
+  followed.
+- Skills: folders with a `SKILL.md` in `~/.mh/skills`. Only each skill's
+  name and description are in the system prompt; the model loads the rest
+  with the `skill` tool when a task needs it. See [Skills](#skills).
+- Any provider supported by `genai`: the model name picks it, such as
+  `deepseek-chat`, `claude-sonnet-4-5` or `ollama::qwen2.5-coder`.
+
+## Sessions
+
+- Sessions are saved as JSONL, one folder per working folder, in
+  `~/.mh/sessions`. They are appended to as they go, and rewritten without
+  the replaced messages on compaction, so long ones stay small enough to
+  resume.
+- `--continue` goes on with the latest session of the folder, `--resume
+ID` with any of them. A resumed session keeps its model and thinking
+  effort, unless `--model` or `--thinking` asks for another.
+- `--fork` goes on in a copy of the session, so you can try another
+  direction: the session it copies stays as it was. Only the conversation
+  is copied, not the files.
+- `--no-session` reads and writes no session.
+- The conversation is compacted when the prompt tokens reach
+  `--auto-compact-tokens` (100K by default): the model sums it up, and the
+  summary replaces it.
+- When the provider refuses a request as larger than the context window,
+  the outputs of old tool calls are dropped from the conversation and the
+  turn is asked again.
+
+## Tools
+
+`read`, `write`, `edit`, `ls`, `find`, `grep`, `bash`, `todo`, `task`,
+`web_fetch`, `web_search` and `skill`. They run in the `mh` process, as
+you.
+
+- `read` hands PNG, JPEG, GIF and WebP images (up to 3.5 MB) to the model.
+  They are not saved in the session.
+- `edit` applies changes atomically and returns a diff with line numbers.
+- `edit` and `write` refuse a file that changed since the model last read
+  or wrote it, for example one you saved in your editor meanwhile: the
+  model has to read it again first, so your change is not lost.
+- `bash` returns cleaned output with a timeout and line limits. Its
+  commands get a filtered environment, without your API keys: see
+  [Environment of commands](configuration.md#environment-of-commands).
+- `grep` shows matching lines with optional context, or only the paths of
+  the matching files.
+- `todo` keeps the plan of a multi-step task.
+- `task` hands a part of the work, such as a wide search, to a subagent: a
+  conversation of its own with the same model and tools, starting from the
+  prompt the model writes. Only its answer comes back, so what it read
+  along the way does not fill the main conversation. Subagents start no
+  subagent, and have no `todo`. A task marked `read_only` only gets the
+  tools that change nothing (`read`, `ls`, `find`, `grep`, `web_fetch`,
+  `web_search`, `skill`); up to 4 of those asked together run at the same
+  time. Other tasks run one at a time.
+- `web_fetch` reads a web page as Markdown (or raw with `raw: true`), 24 KB
+  at a time. It reaches public addresses only, unless hosts are listed
+  with `--web-host` (or `web_hosts`): then it reaches only those and their
+  subdomains, private addresses included. This limits `web_fetch`, not
+  the commands of `bash`.
+- `web_search` returns the titles, URLs and snippets of up to 10 results.
+  It asks DuckDuckGo, or the SearXNG instance set with `--searxng-url` (or
+  `searxng_url`).
+- `skill` returns the `SKILL.md` of a skill and its folder, up to 64 KB.
+  It is offered when there are skills.
+- Tool results are bounded JSON, with `{"error": "..."}` responses so the
+  model recovers instead of derailing.
+
+## Permissions
+
+Every tool runs without asking unless the `[permissions]` section of the
+config file, or the matching options, say otherwise:
+
+```toml
+[permissions]
+ask = ["bash", "write", "edit"]
+deny = ["web_search"]
+```
+
+- `deny` (`--deny-tool`): the model does not get the tool.
+- `ask` (`--ask-tool`): each call waits for your answer. `mh` runs one
+  prompt with nobody to ask, so these tools are not offered; the terminal
+  UI will ask.
+- `allow` (`--allow-tool`): the tool runs, which is the default. The
+  option is of use to lift, for one run, what the config file says.
+
+A tool in several lists gets the strictest, and an unknown tool name is an
+error. The options replace the config file tool by tool.
+
+This is a convenience, not a boundary: `mh` has no sandbox, and a command
+the model runs can do what you can.
+
+## Skills
+
+A skill is a folder holding a `SKILL.md`, and any scripts or documents it
+needs. Its front matter names and describes it:
+
+```markdown
+---
+name: release-notes
+description: Write release notes from the git log. Use when asked for a changelog.
+---
+
+Run `scripts/collect.sh <tag>` and group the commits by crate...
+```
+
+The name is up to 64 lowercase letters, digits and hyphens. Skills come
+only from `~/.mh/skills`, which you control: projects cannot bring their
+own. Up to 100 skill folders are read; `mh` warns about the skills it
+cannot use. Neither `~/.mh/skills`, a skill folder nor its `SKILL.md` may
+be a symlink, so only what you put there is used.
+
+The model loads a skill with the `skill` tool when a request matches its
+description. Or ask for one by name, with the task after it:
+
+```sh
+mh "/release-notes since v0.1, only user-visible changes"
+```
+
+### Bundled skills
+
+`mh` comes with the skills in the [`skills`](../skills) folder of this
+repository, installed only when you ask:
+
+```sh
+mh --install-skills
+```
+
+`~/.mh/skills/.bundled` records the version of each skill installed.
+Running `mh --install-skills` again adds the missing skills and updates the
+ones you did not change; one you edited is kept, and the new version is
+written beside it as `SKILL.md.new`. Once installed, `mh` warns when it
+comes with newer versions.
+
+They include:
+
+- `mentor`, which questions your plan before agreeing, gives hints instead
+  of solutions, and reviews what you wrote.
+- `study`, which teaches a topic or a codebase one step at a time.
+- `init`, which reads the project and writes its `AGENTS.md`: how to
+  build, test and format it, where the code lives and the conventions it
+  follows.
+- `concise`, which keeps replies short and plain.
+
+To bundle another skill, add its folder, holding a `SKILL.md` whose name is
+the folder's, to `skills/`: the build picks up every folder there.
+
+## Custom commands
+
+A custom command is a prompt you send often, kept in
+`~/.mh/commands/<name>.md`. `/<name> [args]` sends its text, with each
+`$ARGUMENTS` replaced by the arguments; without `$ARGUMENTS`, the
+arguments are appended after a blank line. An optional front matter
+describes it:
+
+```markdown
+---
+description: Review a change for bugs
+---
+
+Review $ARGUMENTS for bugs and missing tests. Do not edit any file.
+```
+
+```sh
+mh "/review the last commit"
+git diff | mh /review
+```
+
+The prompt is expanded before it is sent, so the conversation holds the
+full text.
+
+The name is up to 64 lowercase letters, digits and hyphens. Commands come
+only from `~/.mh/commands`, which you control: projects cannot bring their
+own, and neither the folder nor a command file may be a symlink. Up to 100
+files of at most 32 KiB are read; `mh` warns about the ones it cannot use.
+A custom command wins over a skill of the same name, with a warning.
+
+## Waiting for the terminal UI
+
+`mh-core` has these already; the terminal UI will use them:
+
+- Interactive chat, and a session picker for `--resume` without an ID.
+- `ask_user`, and the `ask` permission.
+- Background commands of `bash`, such as a dev server kept running across
+  prompts. `mh` exits after one prompt, which would stop them.
+- Plan mode, where the model only looks around and answers with a plan.
+- Model discovery across the configured providers, for a model picker.
