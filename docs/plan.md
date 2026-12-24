@@ -22,6 +22,7 @@ later, as `mh-tui`. Until then `mh` runs one prompt and exits.
 | `mh-tools` | `harness-exec`, without sandbox | `read`, `write`, `edit`, `ls`, `find`, `grep`, `bash`, `todo`, diff, seen files, dispatch |
 | `mh-core`  | `harness-core`                  | Agent loop, retry, auth, OAuth, models, prompt, sessions, skills, commands, host tools    |
 | `mh-cli`   | the print mode of `harness-tui` | A library and the `mh` binary: options, config, one prompt                                |
+| `mh-mock`  | new                             | `mh-mock`, the layout of the UI on a made-up session, to try it before `mh-tui`           |
 
 `mh-tui` will depend on `mh-core` and `mh-cli`, and add the UI, the
 interactive chat, `/undo`, `/diff` and the session picker. `mh-cli` is a
@@ -141,4 +142,23 @@ sandbox branches, keep its tests and make them pass. Each step ends with
 All four are done. Since then, the options that repeat a config key went,
 but `--model` and `--thinking`.
 
-Then `mh-tui`.
+Then `mh-tui`. Its layout is tried first in `mh-mock`, on a made-up
+session, in full screen with the mouse:
+
+- On the left, the whole session in the style of harness. Each tool
+  result shows its first 15 lines, then `… +N lines`. Only the calls
+  with more lines, and the groups of calls, react to the mouse: a click
+  anywhere on one, or Enter on the one picked with the arrows, shows it
+  whole. Ctrl-O expands or crops them all. A drag selects text and
+  copies it.
+- On the right, 33 columns wide and down to the bottom, a tree of the
+  turns and their tool calls, on the darker background of a side bar,
+  behind a line from top to bottom. A click on a node shows it at the
+  top of the left pane; a click on the fold mark of a turn hides its
+  calls.
+- Under the left pane only, the footer of harness: the activity while the agent
+  works, the prompt between two rules, and the status line with the
+  model, its effort and the context. A prompt plays a made-up answer, to
+  see the calls run; Esc stops it.
+- The colors and the backgrounds of Tokyo Night, whatever the colors of
+  the terminal.

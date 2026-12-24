@@ -4,7 +4,8 @@ A small coding agent for the terminal, for Linux. `mh` runs one prompt with
 the tools a coding agent needs, then exits.
 
 It restarts [harness](https://github.com/acerv/kluis) without the sandbox:
-tools run as you, in the `mh` process. The terminal UI comes next. See the
+tools run as you, in the `mh` process. The terminal UI comes next: try
+its layout on a made-up session with `cargo run -p mh-mock`. See the
 [plan](docs/plan.md).
 
 - The tools a coding agent needs: read, search and edit files, run

@@ -1,0 +1,13 @@
+[package]
+name = "mh-mock"
+description = "A mock of the mh terminal UI, on made-up data"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+publish = false
+
+[dependencies]
+base64.workspace = true
+ratatui.workspace = true
+unicode-width.workspace = true
