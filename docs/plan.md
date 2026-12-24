@@ -8,6 +8,10 @@ later, as `mh-tui`. Until then `mh` runs one prompt and exits.
 
 - Everything harness has, except the sandbox and the TUI.
 - Less code: one way to run tools, so no executor, worker or protocol.
+- The tools as they are in harness, one to one, with the features `mh`
+  does not use yet.
+- Fewer dependencies: each crate of harness has to earn its place again.
+- Rust 2024.
 - The rules in `AGENTS.md`: formatted, clippy clean, Linux only, tests in
   `tests/`, no leaks, no duplicated code.
 
@@ -31,8 +35,8 @@ variables replace `HARNESS_*`.
 - `harness-sandbox`, all of it: hakoniwa, seccomp, landlock, AppArmor,
   mounts, netns, git guard, `--sandbox-info`, `--apparmor-profile`.
 - From `harness-exec`: `sandbox.rs`, `worker.rs`, `protocol.rs`,
-  `proxy.rs`, `hosts.rs`, `Executor`, `--tool-executor`, `PreExec` and the
-  environment filter of `bash`.
+  `proxy.rs`, `hosts.rs`, `Executor` and `--tool-executor`. The tools
+  stay whole, `BashContext` included.
 - Options: `--no-sandbox`, `--strict`, `--allow-read`, `--allow-write`,
   `--deny-read`, `--allow-connect`, `--network`, `--allow-host`,
   `--web-host`, `--max-processes`, `--tmp-size`, `--max-memory`,
@@ -50,13 +54,15 @@ variables replace `HARNESS_*`.
   Markdown, `--notify`, the session picker (`--resume` without an ID).
 - `ask_user` and `ask` permissions: `mh-core` keeps them, but with `-p`
   there is nobody to ask, so these tools are not offered.
-- Background `bash` commands: `mh` exits after one prompt, which stops them.
+- Background `bash` commands: `mh-tools` has them, but `mh` exits after
+  one prompt, which stops them, so it does not offer them.
+- Plan mode: `mh-core` has it, the TUI turns it on.
 - `--output-format json` and `stream`: the first version prints text.
 
 ## What stays
 
 - Agent: streaming, thinking levels, retry with backoff and `Retry-After`,
-  parallel read-only tools, plan mode (`--plan`), steering kept in the API.
+  parallel read-only tools, plan mode and steering kept in the API.
 - Compaction: automatic at `--auto-compact-tokens`, pruning of old tool
   outputs when the context is too large.
 - Tools: `read` (with images), `write`, `edit`, `ls`, `find`, `grep`,
@@ -97,7 +103,7 @@ sandbox branches, keep its tests and make them pass. Each step ends with
 
 1. **Scaffold.** Workspace, the three crates, `AGENTS.md`, CI, license.
 2. **mh-tools.** The tools, `ToolContext`, `definitions`, `execute`, with
-   the tests of `harness-exec` but the executor and proxy ones.
+   the tests of `harness-exec` but the sandbox and proxy ones.
 3. **Agent.** `mh-core` with the agent loop, events, retry, thinking,
    auth, models and system prompt; `mh-cli` runs a prompt and prints the
    text and the tool calls. The first end-to-end run.
