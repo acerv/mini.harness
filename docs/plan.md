@@ -21,9 +21,10 @@ later, as `mh-tui`. Until then `mh` runs one prompt and exits.
 | ---------- | ---------------------------------- | ---------------------------------------------------------------------------------------- |
 | `mh-tools` | `harness-exec`, without sandbox    | `read`, `write`, `edit`, `ls`, `find`, `grep`, `bash`, `todo`, diff, seen files, dispatch |
 | `mh-core`  | `harness-core`                     | Agent loop, retry, auth, OAuth, models, prompt, sessions, skills, commands, host tools   |
-| `mh-cli`   | the print mode of `harness-tui`    | The `mh` binary: options, config, one prompt                                             |
+| `mh-cli`   | the print mode of `harness-tui`    | A library and the `mh` binary: options, config, one prompt                               |
 
-`mh-tui` will depend on `mh-core` and add the UI, the interactive chat,
+`mh-cli` is a library too, so that `mh-tui` can reuse its config, session,
+statistics and signal code. `mh-tui` will depend on `mh-core` and add the UI, the interactive chat,
 `/undo`, `/diff` and the session picker.
 
 Files live in `~/.mh`: `config.toml`, `auth.toml`, `oauth.toml`,
@@ -35,18 +36,19 @@ variables replace `HARNESS_*`.
 - `harness-sandbox`, all of it: hakoniwa, seccomp, landlock, AppArmor,
   mounts, netns, git guard, `--sandbox-info`, `--apparmor-profile`.
 - From `harness-exec`: `sandbox.rs`, `worker.rs`, `protocol.rs`,
-  `proxy.rs`, `hosts.rs`, `Executor` and `--tool-executor`. The tools
-  stay whole, `BashContext` included.
+  `proxy.rs`, `Executor` and `--tool-executor`. `hosts.rs` moves to
+  `mh-core`. The tools stay whole, `BashContext` included.
 - Options: `--no-sandbox`, `--strict`, `--allow-read`, `--allow-write`,
   `--deny-read`, `--allow-connect`, `--network`, `--allow-host`,
-  `--web-host`, `--max-processes`, `--tmp-size`, `--max-memory`,
-  `--pass-env`, and the `[sandbox]` section.
-- The rules that only existed for the sandbox: symlink checks on
-  `AGENTS.md`, skills and commands; refusing root; gating the web tools
-  behind `--network`; filtering out private addresses in `web_fetch`.
-  Without a sandbox, `bash` can reach any address anyway.
+  `--max-processes`, `--tmp-size`, `--max-memory`, and the `[sandbox]`
+  section.
+- Refusing to run as root, and gating the web tools behind `--network`:
+  the web tools are always offered.
+- The symlink check on `AGENTS.md`: a symlinked `AGENTS.md` is followed.
 - Dependencies: `hakoniwa`, `seccompiler`, `caps`, `indexmap`,
-  `openssl-probe`, `nix` where only the sandbox used it.
+  `openssl-probe`; `nix` (now `rustix`), `scopeguard`, `thiserror`, `fnv`
+  and `chrono` (replaced by small code of our own). `chrono` is still in
+  the tree through `oauth2`.
 
 ## What waits for the TUI
 
@@ -77,6 +79,14 @@ variables replace `HARNESS_*`.
 - Auth: `auth.toml`, environment variables, `--login`/`--logout anthropic`.
 - `--output-schema FILE`.
 - Model discovery, kept in `mh-core` for the model switch of the TUI.
+- `web_fetch` refuses private addresses, and `--web-host` (or
+  `web_hosts` in the config) limits it to the hosts given.
+- The symlink checks on skills, commands, bundled skills and private
+  files.
+- The API keys stay out of reach of commands: they get a filtered
+  environment (`PATH`, `HOME`, `USER`, `LOGNAME`, `SHELL`, `LANG`, `TERM`,
+  `LC_*`, plus `--pass-env NAME`), and `mh` makes itself non-dumpable so
+  they cannot read its memory.
 
 ## Command line
 
@@ -104,14 +114,9 @@ sandbox branches, keep its tests and make them pass. Each step ends with
 1. **Scaffold.** Workspace, the three crates, `AGENTS.md`, CI, license.
 2. **mh-tools.** The tools, `ToolContext`, `definitions`, `execute`, with
    the tests of `harness-exec` but the sandbox and proxy ones.
-3. **Agent.** `mh-core` with the agent loop, events, retry, thinking,
-   auth, models and system prompt; `mh-cli` runs a prompt and prints the
-   text and the tool calls. The first end-to-end run.
-4. **Sessions.** Store, writer, loading, compaction and pruning;
-   `--continue`, `--resume`, `--fork`, `--no-session`.
-5. **Host tools.** `task`, `web_fetch`, `web_search`, `skill`, skills,
-   bundled skills, custom commands, permissions, plan mode.
-6. **Auth and output.** OAuth login and logout, `--output-schema`.
-7. **Docs.** README, configuration and architecture, from what was built.
+3. **Agent.** All of `mh-core`: agent loop, retry, auth, OAuth, models,
+   prompt, sessions, compaction, host tools, skills, commands,
+   permissions. `mh-cli` runs one prompt with every option above.
+4. **Docs.** README, configuration and architecture, from what was built.
 
 Then `mh-tui`.

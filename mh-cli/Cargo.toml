@@ -12,3 +12,13 @@ path = "src/main.rs"
 
 [dependencies]
 clap.workspace = true
+genai.workspace = true
+mh-core.workspace = true
+rustix = { workspace = true, features = ["process"] }
+serde.workspace = true
+serde_json.workspace = true
+tokio = { workspace = true, features = ["io-std", "io-util", "macros", "rt-multi-thread", "signal", "sync"] }
+toml.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
