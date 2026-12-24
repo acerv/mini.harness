@@ -1,6 +1,7 @@
-# Advisories without a fix we can apply: the crate has no maintained
-# replacement. Revisit when it moves on.
+# Advisories without a fix we can apply. Revisit when they move on.
 [advisories]
 ignore = [
-    "RUSTSEC-2026-0543", # chrono unmaintained
+    # chrono unmaintained: never built, but listed in Cargo.lock as an
+    # optional dependency of serde_with, which genai uses.
+    "RUSTSEC-2026-0543",
 ]

@@ -9,7 +9,6 @@
 
 pub mod anthropic;
 pub mod flow;
-pub mod http;
 mod logins;
 mod store;
 
@@ -20,13 +19,11 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use genai::adapter::AdapterKind;
 use genai::resolver::AuthData;
-use oauth2::basic::BasicErrorResponseType;
-use oauth2::{RequestTokenError, TokenResponse};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
 use crate::Error;
-use flow::{FlowConfig, Token};
+use flow::{FlowConfig, Rejected, Token};
 pub use logins::OAuthLogins;
 pub use store::OAuthStore;
 
@@ -124,14 +121,9 @@ impl Tokens {
     /// token when the server does not rotate it.
     pub fn from_token(token: &Token, previous: Option<&str>) -> Self {
         Self {
-            access_token: token.access_token().secret().clone(),
-            refresh_token: token
-                .refresh_token()
-                .map(|t| t.secret().clone())
-                .or_else(|| previous.map(str::to_owned)),
-            expires_at: token
-                .expires_in()
-                .map(|d| now().saturating_add(d.as_secs())),
+            access_token: token.access_token.clone(),
+            refresh_token: (token.refresh_token.clone()).or_else(|| previous.map(str::to_owned)),
+            expires_at: token.expires_in.map(|d| now().saturating_add(d.as_secs())),
         }
     }
 
@@ -155,14 +147,16 @@ impl Tokens {
         let Some(refresh_token) = &self.refresh_token else {
             return Err(expired(provider));
         };
-        match flow::refresh_raw(flow, refresh_token).await {
+        match flow::refresh(flow, refresh_token).await {
             Ok(token) => Ok(Self::from_token(&token, Some(refresh_token))),
-            Err(RequestTokenError::ServerResponse(resp))
-                if *resp.error() == BasicErrorResponseType::InvalidGrant =>
+            Err(err)
+                if err
+                    .downcast_ref::<Rejected>()
+                    .is_some_and(|r| r.error == "invalid_grant") =>
             {
                 Err(expired(provider))
             }
-            Err(err) => Err(flow::token_error(err)),
+            Err(err) => Err(err),
         }
     }
 }

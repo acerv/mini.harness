@@ -30,7 +30,6 @@ use mh_cli::{
     PromptSaver, PromptStats, Session, Signals, TRUNCATED_NOTICE, command_env, out, outln,
     printable, protect_self, pruned_notice, retry_notice, summary,
 };
-use mh_core::oauth::flow::Login;
 use mh_core::oauth::{OAuthProvider, OAuthStore};
 use mh_core::tools::{Engine, OutputFiles, Searcher, ToolContext, WebClient};
 use mh_core::{
@@ -172,41 +171,21 @@ fn oauth_store() -> Result<OAuthStore, Error> {
 /// Log in to `provider` and save the login.
 async fn login(provider: OAuthProvider) -> Result<(), Error> {
     let store = oauth_store()?;
-    let token = match store.start_login(provider).await? {
-        Login::Paste(login) => {
-            println!(
-                "Open this page to log in to {provider}:\n\n{}\n",
-                login.url()
-            );
-            print!("Paste the authorization code: ");
-            io::stdout().flush()?;
-            let mut input = String::new();
-            BufReader::new(tokio::io::stdin())
-                .read_line(&mut input)
-                .await?;
-            if input.trim().is_empty() {
-                return Err("login cancelled".into());
-            }
-            login.finish(&input).await?
-        }
-        Login::Callback(login) => {
-            println!(
-                "Open this page to log in to {provider}:\n\n{}\n",
-                login.url()
-            );
-            println!("Waiting for the browser...");
-            login.finish().await?
-        }
-        Login::Device(login) => {
-            println!(
-                "Open {} and enter the code {} to log in to {provider}.",
-                login.url(),
-                login.user_code()
-            );
-            println!("Waiting for approval...");
-            login.finish().await?
-        }
-    };
+    let login = store.start_login(provider)?;
+    println!(
+        "Open this page to log in to {provider}:\n\n{}\n",
+        login.url()
+    );
+    print!("Paste the authorization code: ");
+    io::stdout().flush()?;
+    let mut input = String::new();
+    BufReader::new(tokio::io::stdin())
+        .read_line(&mut input)
+        .await?;
+    if input.trim().is_empty() {
+        return Err("login cancelled".into());
+    }
+    let token = login.finish(&input).await?;
     store.finish_login(provider, &token).await?;
     println!("Logged in to {provider}.");
     if let Some(var) = provider

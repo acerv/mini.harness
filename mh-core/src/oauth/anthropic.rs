@@ -7,8 +7,7 @@ use genai::Headers;
 use genai::resolver::AuthData;
 use serde::Deserialize;
 
-use super::flow::{Flow, FlowConfig, Token};
-use super::http::{BodyFormat, HttpClient};
+use super::flow::{self, BodyFormat, FlowConfig, Token};
 use super::store::OAuthFile;
 use super::{OAuthProvider, Provider, Tokens};
 use crate::Error;
@@ -44,16 +43,14 @@ impl Default for Anthropic {
     fn default() -> Self {
         Self::new(FlowConfig {
             client_id: CLIENT_ID.into(),
+            auth_url: AUTH_URL.into(),
+            redirect_uri: REDIRECT_URI.into(),
             token_url: TOKEN_URL.into(),
             scopes: SCOPES.iter().map(|&s| s.into()).collect(),
             // Ask the callback page to show the code for pasting.
             auth_params: vec![("code".into(), "true".into())],
             verifier_as_state: true,
             body: BodyFormat::Json,
-            flow: Flow::Paste {
-                auth_url: AUTH_URL.into(),
-                redirect_uri: REDIRECT_URI.into(),
-            },
         })
     }
 }
@@ -120,8 +117,7 @@ impl Provider for Anthropic {
         }
 
         let url = format!("{}models?limit=1000", endpoint.unwrap_or(API_URL));
-        let http = HttpClient::new(BodyFormat::Form)?;
-        let mut request = http.reqwest().get(url);
+        let mut request = flow::http_client()?.get(url);
         for (name, value) in headers(&creds.access_token).iter() {
             request = request.header(name, value);
         }

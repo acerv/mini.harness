@@ -18,9 +18,12 @@ mh-tools = { path = "mh-tools" }
 
 genai = "0.7.5"
 anstyle-parse = "1"
+# Already built for rustls: SHA-256 and random bytes for logins.
+aws-lc-rs = { version = "1.18", default-features = false, features = ["aws-lc-sys"] }
 base64 = "0.23"
 clap = { version = "4", features = ["derive", "env"] }
 encoding_rs = "0.8"
+form_urlencoded = "1.2"
 futures-util = { version = "0.3", default-features = false }
 globset = "0.4"
 grep-regex = "0.1"
@@ -28,7 +31,6 @@ grep-searcher = "0.1"
 htmd = "0.7"
 ignore = "0.4"
 memchr = "2"
-oauth2 = { version = "5", default-features = false }
 reqwest = { version = "0.13", default-features = false, features = ["rustls"] }
 rustix = { version = "1", default-features = false, features = ["std"] }
 serde = { version = "1", features = ["derive"] }

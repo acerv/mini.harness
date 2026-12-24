@@ -8,21 +8,18 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use aws_lc_rs::digest::{SHA256, digest};
+use base64::Engine;
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use common::web::WebServer;
 use genai::adapter::AdapterKind;
 use genai::resolver::AuthData;
 use mh_core::oauth::anthropic::Anthropic;
-use mh_core::oauth::flow::{self, Flow, FlowConfig, Login, Token};
-use mh_core::oauth::http::{BodyFormat, HttpClient};
+use mh_core::oauth::flow::{self, BodyFormat, FlowConfig, Login, Rejected, Token};
 use mh_core::oauth::{OAuthProvider, OAuthStore};
 use mh_core::{Agent, AuthConfig, CredentialSource, RetryPolicy};
-use oauth2::basic::BasicTokenType;
-use oauth2::http::{Method, Request, header::CONTENT_TYPE};
-use oauth2::url::Url;
-use oauth2::{AccessToken, AsyncHttpClient, EmptyExtraTokenFields, RefreshToken, TokenResponse};
+use reqwest::Url;
 use serde_json::{Value, json};
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio::net::TcpStream;
 
 fn token_reply() -> (u16, Value) {
     (
@@ -37,15 +34,16 @@ fn token_reply() -> (u16, Value) {
     )
 }
 
-fn config(server: &WebServer, flow: Flow) -> FlowConfig {
+fn config(server: &WebServer) -> FlowConfig {
     FlowConfig {
         client_id: "cid".into(),
+        auth_url: "https://auth.example/authorize".into(),
+        redirect_uri: "https://auth.example/callback".into(),
         token_url: server.url("/token"),
         scopes: vec!["a".into(), "b".into()],
         auth_params: vec![("code".into(), "true".into())],
         verifier_as_state: false,
         body: BodyFormat::Json,
-        flow,
     }
 }
 
@@ -57,72 +55,40 @@ fn query(url: &str, name: &str) -> Option<String> {
         .map(|(_, v)| v.into_owned())
 }
 
-/// Send a GET for `target` to the local callback server and return the reply.
-async fn browse(port: u16, target: &str) -> String {
-    let mut stream = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
-    let req = format!("GET {target} HTTP/1.1\r\nhost: localhost\r\n\r\n");
-    stream.write_all(req.as_bytes()).await.unwrap();
-    let mut resp = String::new();
-    stream.read_to_string(&mut resp).await.unwrap();
-    resp
-}
-
-fn form_request(url: &str) -> Request<Vec<u8>> {
-    Request::builder()
-        .method(Method::POST)
-        .uri(url)
-        .header(CONTENT_TYPE, "application/x-www-form-urlencoded")
-        .body(b"grant_type=refresh_token&scope=a+b&x=%26".to_vec())
-        .unwrap()
+fn state(login: &Login) -> String {
+    query(login.url(), "state").unwrap()
 }
 
 #[tokio::test]
-async fn http_form_body_is_sent_unchanged() {
-    let server = WebServer::start(vec![(200, json!({"ok": true}))]).await;
-    let http = HttpClient::new(BodyFormat::Form).unwrap();
-    let resp = http
-        .call(form_request(&server.url("/token")))
-        .await
-        .unwrap();
-    assert_eq!(resp.status(), 200);
-    assert_eq!(resp.body(), br#"{"ok":true}"#);
-
-    let req = &server.requests()[0];
-    assert_eq!(req.method, "POST");
-    assert_eq!(req.path, "/token");
-    assert_eq!(
-        req.header("content-type"),
-        Some("application/x-www-form-urlencoded")
-    );
-    assert_eq!(req.body, "grant_type=refresh_token&scope=a+b&x=%26");
-}
-
-#[tokio::test]
-async fn paste_login_builds_pkce_url_and_exchanges_code() {
+async fn login_builds_pkce_url_and_exchanges_code() {
     let server = WebServer::start(vec![token_reply()]).await;
-    let flow = Flow::Paste {
-        auth_url: "https://auth.example/authorize".into(),
-        redirect_uri: "https://auth.example/callback".into(),
-    };
-    let Login::Paste(login) = flow::start(&config(&server, flow)).await.unwrap() else {
-        panic!("expected a paste login");
-    };
+    let login = flow::start(&config(&server)).unwrap();
     let url = login.url().to_owned();
     assert!(url.starts_with("https://auth.example/authorize?"), "{url}");
     assert_eq!(query(&url, "client_id").as_deref(), Some("cid"));
     assert_eq!(query(&url, "response_type").as_deref(), Some("code"));
+    assert_eq!(
+        query(&url, "redirect_uri").as_deref(),
+        Some("https://auth.example/callback")
+    );
     assert_eq!(query(&url, "scope").as_deref(), Some("a b"));
     assert_eq!(query(&url, "code").as_deref(), Some("true"));
     assert_eq!(
         query(&url, "code_challenge_method").as_deref(),
         Some("S256")
     );
-    assert!(query(&url, "code_challenge").is_some());
-    let state = query(&url, "state").unwrap();
+    let challenge = query(&url, "code_challenge").unwrap();
+    let state = state(&login);
 
     let token = login.finish(&format!(" the-code#{state}\n")).await.unwrap();
-    assert_eq!(token.access_token().secret(), "at-1");
-    assert_eq!(token.refresh_token().unwrap().secret(), "rt-1");
+    assert_eq!(token.access_token, "at-1");
+    assert_eq!(token.refresh_token.as_deref(), Some("rt-1"));
+    assert_eq!(token.expires_in, Some(Duration::from_secs(3600)));
+    let shown = format!("{token:?}");
+    assert!(
+        !shown.contains("at-1") && !shown.contains("rt-1"),
+        "{shown}"
+    );
 
     let body = server.requests()[0].json();
     assert_eq!(body["grant_type"], "authorization_code");
@@ -130,34 +96,45 @@ async fn paste_login_builds_pkce_url_and_exchanges_code() {
     assert_eq!(body["state"], state.as_str());
     assert_eq!(body["client_id"], "cid");
     assert_eq!(body["redirect_uri"], "https://auth.example/callback");
-    assert!(body["code_verifier"].as_str().unwrap().len() >= 43);
+    let verifier = body["code_verifier"].as_str().unwrap();
+    assert_eq!(verifier.len(), 43, "{verifier}");
+    assert_ne!(verifier, state);
+    assert_ne!(verifier, challenge);
 }
 
 #[tokio::test]
-async fn paste_login_accepts_redirect_url_and_verifier_state() {
+async fn challenge_is_the_sha256_of_the_verifier() {
+    // The S256 method of RFC 7636: the server checks the verifier sent
+    // with the code against the challenge sent with the login page.
+    let server = WebServer::start(vec![token_reply()]).await;
+    let mut cfg = config(&server);
+    cfg.verifier_as_state = true;
+    let login = flow::start(&cfg).unwrap();
+    let challenge = query(login.url(), "code_challenge").unwrap();
+    let verifier = state(&login);
+    login.finish("code").await.unwrap();
+    assert_eq!(server.requests()[0].json()["code_verifier"], verifier);
+
+    let expected = URL_SAFE_NO_PAD.encode(digest(&SHA256, verifier.as_bytes()));
+    assert_eq!(challenge, expected);
+}
+
+#[tokio::test]
+async fn login_accepts_redirect_url_and_verifier_state() {
     let server = WebServer::start(vec![token_reply(), token_reply()]).await;
-    let flow = Flow::Paste {
-        auth_url: "https://auth.example/authorize".into(),
-        redirect_uri: "https://auth.example/callback".into(),
-    };
-    let mut cfg = config(&server, flow);
+    let mut cfg = config(&server);
     cfg.verifier_as_state = true;
 
-    let Login::Paste(login) = flow::start(&cfg).await.unwrap() else {
-        panic!("expected a paste login");
-    };
-    let state = query(login.url(), "state").unwrap();
-    let input = format!("https://auth.example/callback?code=c-url&state={state}");
+    let login = flow::start(&cfg).unwrap();
+    let input = format!(
+        "https://auth.example/callback?code=c-url&state={}",
+        state(&login)
+    );
     login.finish(&input).await.unwrap();
 
-    let Login::Paste(login) = flow::start(&cfg).await.unwrap() else {
-        panic!("expected a paste login");
-    };
-    let state = query(login.url(), "state").unwrap();
-    login
-        .finish(&format!("code=c-query&state={state}"))
-        .await
-        .unwrap();
+    let login = flow::start(&cfg).unwrap();
+    let input = format!("code=c-query&state={}", state(&login));
+    login.finish(&input).await.unwrap();
 
     let reqs = server.requests();
     let (first, second) = (reqs[0].json(), reqs[1].json());
@@ -168,174 +145,100 @@ async fn paste_login_accepts_redirect_url_and_verifier_state() {
 }
 
 #[tokio::test]
-async fn paste_login_rejects_state_mismatch() {
+async fn login_rejects_state_mismatch_and_empty_code() {
     let server = WebServer::start(vec![token_reply()]).await;
-    let flow = Flow::Paste {
-        auth_url: "https://auth.example/authorize".into(),
-        redirect_uri: "https://auth.example/callback".into(),
-    };
-    let Login::Paste(login) = flow::start(&config(&server, flow)).await.unwrap() else {
-        panic!("expected a paste login");
-    };
+    let login = flow::start(&config(&server)).unwrap();
     let err = login.finish("code#forged").await.unwrap_err().to_string();
     assert!(err.contains("state mismatch"), "{err}");
+
+    let login = flow::start(&config(&server)).unwrap();
+    let err = login.finish("code=&x=1").await.unwrap_err().to_string();
+    assert!(err.contains("empty authorization code"), "{err}");
     assert!(server.requests().is_empty());
 }
 
 #[tokio::test]
-async fn callback_login_receives_browser_redirect() {
-    let server = WebServer::start(vec![token_reply()]).await;
-    let flow = Flow::Callback {
-        auth_url: "https://auth.example/authorize".into(),
-        port: 0,
-        path: "/cb".into(),
-    };
-    let Login::Callback(login) = flow::start(&config(&server, flow)).await.unwrap() else {
-        panic!("expected a callback login");
-    };
-    let port = login.port();
-    let redirect = format!("http://localhost:{port}/cb");
-    assert_eq!(query(login.url(), "redirect_uri"), Some(redirect.clone()));
-    let state = query(login.url(), "state").unwrap();
-
-    let browser = tokio::spawn(async move {
-        let other = browse(port, "/favicon.ico").await;
-        let done = browse(port, &format!("/cb?code=c-1&state={state}")).await;
-        (other, done)
-    });
-    let token = login.finish().await.unwrap();
-    assert_eq!(token.access_token().secret(), "at-1");
-
-    let (other, done) = browser.await.unwrap();
-    assert!(other.starts_with("HTTP/1.1 404"), "{other}");
-    assert!(done.starts_with("HTTP/1.1 200"), "{done}");
-    let body = server.requests()[0].json();
-    assert_eq!(body["code"], "c-1");
-    assert_eq!(body["redirect_uri"], redirect.as_str());
-}
-
-#[tokio::test]
-async fn callback_login_reports_provider_error() {
+async fn logins_do_not_share_their_secrets() {
     let server = WebServer::start(vec![]).await;
-    let flow = Flow::Callback {
-        auth_url: "https://auth.example/authorize".into(),
-        port: 0,
-        path: "/cb".into(),
-    };
-    let Login::Callback(login) = flow::start(&config(&server, flow)).await.unwrap() else {
-        panic!("expected a callback login");
-    };
-    let port = login.port();
-    let state = query(login.url(), "state").unwrap();
-    let browser = tokio::spawn(async move {
-        // Not from the provider, which knows the state: the login goes on.
-        let stray = [
-            browse(port, "/cb?error=stray").await,
-            browse(port, "/cb?code=c-0&state=other").await,
-            browse(port, "/cb").await,
-        ];
-        let denied = browse(port, &format!("/cb?error=access_denied&state={state}")).await;
-        (stray, denied)
-    });
-    let err = login.finish().await.unwrap_err().to_string();
-    assert!(err.contains("access_denied"), "{err}");
-    let (stray, denied) = browser.await.unwrap();
-    for reply in stray.iter().chain([&denied]) {
-        assert!(reply.starts_with("HTTP/1.1 400"), "{reply}");
-    }
-    assert!(server.requests().is_empty());
-}
-
-#[tokio::test]
-async fn device_login_polls_for_token() {
-    let server = WebServer::start(vec![
-        (
-            200,
-            json!({
-                "device_code": "dc",
-                "user_code": "ABCD-1234",
-                "verification_uri": "https://auth.example/device",
-                "expires_in": 900,
-                "interval": 1
-            }),
-        ),
-        token_reply(),
-    ])
-    .await;
-    let flow = Flow::Device {
-        device_url: server.url("/device"),
-    };
-    let mut cfg = config(&server, flow);
-    cfg.body = BodyFormat::Form;
-    let Login::Device(login) = flow::start(&cfg).await.unwrap() else {
-        panic!("expected a device login");
-    };
-    assert_eq!(login.url(), "https://auth.example/device");
-    assert_eq!(login.user_code(), "ABCD-1234");
-    let token = login.finish().await.unwrap();
-    assert_eq!(token.access_token().secret(), "at-1");
-
-    let reqs = server.requests();
-    assert_eq!(reqs[0].path, "/device");
-    assert!(reqs[0].body.contains("scope=a+b"), "{}", reqs[0].body);
-    assert_eq!(reqs[1].path, "/token");
-    assert!(reqs[1].body.contains("device_code=dc"), "{}", reqs[1].body);
+    let (a, b) = (
+        flow::start(&config(&server)).unwrap(),
+        flow::start(&config(&server)).unwrap(),
+    );
+    assert_ne!(state(&a), state(&b));
+    assert_ne!(
+        query(a.url(), "code_challenge"),
+        query(b.url(), "code_challenge")
+    );
 }
 
 #[tokio::test]
 async fn refresh_sends_refresh_token_and_reports_errors() {
     let server = WebServer::start(vec![
         token_reply(),
-        (400, json!({"error": "invalid_grant"})),
+        (
+            400,
+            json!({"error": "invalid_grant", "error_description": "revoked"}),
+        ),
+        (503, json!({})),
     ])
     .await;
-    let cfg = config(
-        &server,
-        Flow::Device {
-            device_url: server.url("/device"),
-        },
-    );
+    let cfg = config(&server);
     let token = flow::refresh(&cfg, "rt-0").await.unwrap();
-    assert_eq!(token.access_token().secret(), "at-1");
-    let body = server.requests()[0].json();
+    assert_eq!(token.access_token, "at-1");
+    let req = &server.requests()[0];
+    assert_eq!(req.header("content-type"), Some("application/json"));
+    let body = req.json();
     assert_eq!(body["grant_type"], "refresh_token");
     assert_eq!(body["refresh_token"], "rt-0");
+    assert_eq!(body["client_id"], "cid");
 
-    let err = flow::refresh(&cfg, "rt-0").await.unwrap_err().to_string();
-    assert!(err.contains("invalid_grant"), "{err}");
+    let err = flow::refresh(&cfg, "rt-0").await.unwrap_err();
+    let rejected = err.downcast_ref::<Rejected>().unwrap();
+    assert_eq!(rejected.error, "invalid_grant");
+    assert_eq!(err.to_string(), "login rejected: invalid_grant: revoked");
+
+    let err = flow::refresh(&cfg, "rt-0").await.unwrap_err();
+    assert!(err.downcast_ref::<Rejected>().is_none());
+    assert!(err.to_string().contains("HTTP 503"), "{err}");
+}
+
+#[tokio::test]
+async fn form_body_is_url_encoded() {
+    let server = WebServer::start(vec![token_reply()]).await;
+    let mut cfg = config(&server);
+    cfg.body = BodyFormat::Form;
+    flow::refresh(&cfg, "rt 0&x").await.unwrap();
+
+    let req = &server.requests()[0];
+    assert_eq!(req.method, "POST");
+    assert_eq!(req.path, "/token");
+    assert_eq!(
+        req.header("content-type"),
+        Some("application/x-www-form-urlencoded")
+    );
+    assert_eq!(
+        req.body,
+        "grant_type=refresh_token&refresh_token=rt+0%26x&client_id=cid"
+    );
 }
 
 #[tokio::test]
 async fn token_response_that_does_not_parse_is_not_shown() {
-    let (status, mut reply) = token_reply();
-    reply["expires_in"] = json!("at-2");
-    let server = WebServer::start(vec![(status, reply)]).await;
-    let cfg = config(
-        &server,
-        Flow::Device {
-            device_url: server.url("/device"),
-        },
-    );
-    let err = flow::refresh(&cfg, "rt-0").await.unwrap_err().to_string();
-    assert_eq!(err, "invalid token response: unexpected `expires_in`");
-}
-
-#[tokio::test]
-async fn http_json_body_converts_form_fields() {
-    let server = WebServer::start(vec![(400, json!({"error": "invalid_grant"}))]).await;
-    let http = HttpClient::new(BodyFormat::Json).unwrap();
-    let resp = http
-        .call(form_request(&server.url("/token")))
-        .await
-        .unwrap();
-    assert_eq!(resp.status(), 400);
-
-    let req = &server.requests()[0];
-    assert_eq!(req.header("content-type"), Some("application/json"));
-    assert_eq!(
-        req.json(),
-        json!({"grant_type": "refresh_token", "scope": "a b", "x": "&"})
-    );
+    let cases = [
+        ("expires_in", json!("at-2"), "unexpected `expires_in`"),
+        ("refresh_token", json!(42), "unexpected `refresh_token`"),
+        ("access_token", Value::Null, "missing `access_token`"),
+    ];
+    for (field, value, what) in cases {
+        let (status, mut reply) = token_reply();
+        reply[field] = value;
+        let server = WebServer::start(vec![(status, reply)]).await;
+        let err = flow::refresh(&config(&server), "rt-0")
+            .await
+            .unwrap_err()
+            .to_string();
+        assert_eq!(err, format!("invalid token response: {what}"));
+    }
 }
 
 fn anthropic(server: &WebServer) -> Anthropic {
@@ -345,15 +248,13 @@ fn anthropic(server: &WebServer) -> Anthropic {
 fn anthropic_at(token_url: String) -> Anthropic {
     Anthropic::new(FlowConfig {
         client_id: "cid".into(),
+        auth_url: "https://auth.example/authorize".into(),
+        redirect_uri: "https://auth.example/callback".into(),
         token_url,
         scopes: vec!["a".into()],
         auth_params: vec![],
         verifier_as_state: true,
         body: BodyFormat::Json,
-        flow: Flow::Paste {
-            auth_url: "https://auth.example/authorize".into(),
-            redirect_uri: "https://auth.example/callback".into(),
-        },
     })
 }
 
@@ -424,13 +325,11 @@ async fn store_saves_login_and_logout_removes_it() {
     let path = dir.path().join("mh/oauth.toml");
     let store = OAuthStore::load(&path).unwrap();
 
-    let mut token = Token::new(
-        AccessToken::new("at-1".into()),
-        BasicTokenType::Bearer,
-        EmptyExtraTokenFields {},
-    );
-    token.set_refresh_token(Some(RefreshToken::new("rt-1".into())));
-    token.set_expires_in(Some(&Duration::from_secs(3600)));
+    let token = Token {
+        access_token: "at-1".into(),
+        refresh_token: Some("rt-1".into()),
+        expires_in: Some(Duration::from_secs(3600)),
+    };
     store
         .finish_login(OAuthProvider::Anthropic, &token)
         .await

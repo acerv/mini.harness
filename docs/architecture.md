@@ -45,6 +45,7 @@ The session files themselves are written by `mh-core`.
 - Sessions are JSONL files, one folder per working folder, appended to and
   rewritten on compaction.
 - Few dependencies: small code of our own replaces `chrono`, `fnv`,
-  `scopeguard`, `thiserror` and `url`, which harness depended on, and
-  `rustix` replaces `nix`. Some of them still come in through other
-  crates, such as `chrono` through `oauth2`.
+  `scopeguard`, `thiserror`, `url` and `oauth2`, which harness depended
+  on, and `rustix` replaces `nix`. Some of them still come in through
+  other crates, such as `fnv` through `h2`. A crate already built for
+  another, as `aws-lc-rs` for rustls, is used before a new one.

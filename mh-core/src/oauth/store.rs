@@ -93,8 +93,8 @@ impl OAuthStore {
 
     /// Begin a login to `provider`; pass the resulting token to
     /// [`Self::finish_login`].
-    pub async fn start_login(&self, provider: OAuthProvider) -> Result<Login, Error> {
-        flow::start(with_provider!(self, provider, |p| p.flow())).await
+    pub fn start_login(&self, provider: OAuthProvider) -> Result<Login, Error> {
+        flow::start(with_provider!(self, provider, |p| p.flow()))
     }
 
     /// Save the login `token` obtained for `provider`.

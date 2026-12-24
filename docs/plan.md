@@ -56,9 +56,13 @@ variables replace `HARNESS_*`.
 - Direct dependencies: `hakoniwa`, `seccompiler`, `caps`, `indexmap`,
   `openssl-probe`, `libc`; `nix` (now `rustix`); `scopeguard`,
   `thiserror`, `fnv`, `url` and `chrono` (replaced by small code of our
-  own). Some still come in through other crates: `chrono` through
-  `oauth2`, `thiserror` through `oauth2` and `quinn`, `fnv` and
-  `indexmap` through `h2`, `scopeguard` through `encoding_rs`.
+  own); `oauth2`, whose paste login and refresh we do ourselves with
+  `reqwest` and the `aws-lc-rs` that rustls already builds, which took
+  21 crates out of the build, `chrono` and `thiserror` among them. Some
+  still come in through other crates: `fnv` and `indexmap` through `h2`,
+  `scopeguard` through `encoding_rs`.
+- The OAuth flows no provider uses: the localhost callback and the device
+  code. A provider that needs one brings it back.
 
 ## What waits for the TUI
 
