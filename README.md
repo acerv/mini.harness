@@ -1,12 +1,13 @@
 # mini.harness
 
-A small coding agent for the terminal, for Linux. `mh` runs one prompt with
-the tools a coding agent needs, then exits.
+A small coding agent for the terminal, for Linux. `mh` chats in a
+terminal UI, or runs one prompt with the tools a coding agent needs, then
+exits.
 
 It restarts [harness](https://github.com/acerv/kluis) without the sandbox:
-tools run as you, in the `mh` process. The terminal UI comes next: try
-its layout on a made-up session with `cargo run -p mh-mock`. See the
-[plan](docs/plan.md).
+tools run as you, in the `mh` process. The terminal UI is young: see the
+[plan](docs/plan.md) for what comes next, and try where it goes on a
+made-up session with `cargo run -p mh-mock`.
 
 - The tools a coding agent needs: read, search and edit files, run
   commands, hand work to subagents, search the web and fetch pages. See
@@ -29,6 +30,7 @@ export DEEPSEEK_API_KEY="sk-..."
 ## Usage
 
 ```sh
+mh                                             # chat in the terminal UI
 mh "fix the typo in README.md"                 # one prompt
 git diff | mh "review this"                    # standard input appended
 mh -c "now add a test"                         # continue the latest session
@@ -71,8 +73,8 @@ non-dumpable. Files are another matter: a command can read
 
 - [Configuration](docs/configuration.md): settings, options, environment
   variables and API keys
-- [Features](docs/features.md): running a prompt, agent, sessions, tools,
-  permissions, skills and commands
+- [Features](docs/features.md): chat, running a prompt, agent, sessions,
+  tools, permissions, skills and commands
 - [Architecture](docs/architecture.md): crates and design choices
 - [Plan](docs/plan.md): what mini.harness keeps from harness, and what
   comes next

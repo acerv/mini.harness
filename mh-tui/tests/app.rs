@@ -1,0 +1,375 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Andrea Cervesato <andrea.cervesato@linux.dev>
+
+//! Tests of the screen driven by the mouse and the keys.
+
+use mh_core::{Thinking, TokenUsage};
+use mh_tui::app::{Action, App, Focus, StatusInfo};
+use mh_tui::model::{Conversation, Node};
+use mh_tui::update::Update;
+use ratatui::Terminal;
+use ratatui::backend::TestBackend;
+use ratatui::crossterm::event::{
+    Event, KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind,
+};
+use ratatui::layout::Position;
+use serde_json::json;
+
+const HEIGHT: u16 = 45;
+
+/// Two turns: a failing command of 19 lines, a short edit, two reads and
+/// a command of 24 lines; then a command of 20 lines alone.
+fn conversation() -> Conversation {
+    let mut c = Conversation::default();
+    let call = |c: &mut Conversation, id: &str, name: &str, args, content: serde_json::Value| {
+        c.apply(Update::ToolCall {
+            id: id.to_owned(),
+            name: name.to_owned(),
+            args,
+        });
+        c.apply(Update::ToolResult {
+            id: id.to_owned(),
+            content: content.to_string(),
+            details: None,
+        });
+    };
+    let lines = |prefix: &str, n: usize| {
+        let lines: Vec<String> = (0..n).map(|i| format!("{prefix} {i}")).collect();
+        lines.join("\n")
+    };
+    c.start("fix the warnings");
+    c.apply(Update::Text("Let me check what clippy reports.".to_owned()));
+    let clippy = json!({ "output": lines("warning", 18), "exit_code": 1 });
+    call(
+        &mut c,
+        "1",
+        "bash",
+        json!({ "command": "cargo clippy" }),
+        clippy,
+    );
+    call(
+        &mut c,
+        "2",
+        "edit",
+        json!({ "path": "a.rs" }),
+        json!({ "replaced": 1 }),
+    );
+    call(
+        &mut c,
+        "3",
+        "read",
+        json!({ "path": "a.rs" }),
+        json!({ "content": "a" }),
+    );
+    call(
+        &mut c,
+        "4",
+        "read",
+        json!({ "path": "b.rs" }),
+        json!({ "content": "b" }),
+    );
+    let tests = json!({ "output": lines("test", 24), "exit_code": 0 });
+    call(
+        &mut c,
+        "5",
+        "bash",
+        json!({ "command": "cargo test" }),
+        tests,
+    );
+    c.apply(Update::Text("Fixed.".to_owned()));
+    c.start("now the docs");
+    let docs = json!({ "output": lines("doc", 20) });
+    call(&mut c, "6", "bash", json!({ "command": "make doc" }), docs);
+    c
+}
+
+fn status() -> StatusInfo {
+    StatusInfo {
+        model: "claude-sonnet-4-5".to_owned(),
+        thinking: Thinking::Medium,
+        context: 18_200,
+        compact_at: Some(200_000),
+        usage: TokenUsage::default(),
+    }
+}
+
+struct Screen {
+    terminal: Terminal<TestBackend>,
+    app: App,
+}
+
+impl Screen {
+    fn new() -> Self {
+        let mut screen = Self {
+            terminal: Terminal::new(TestBackend::new(110, HEIGHT)).unwrap(),
+            app: App::new(conversation(), status()),
+        };
+        screen.draw();
+        screen
+    }
+
+    fn draw(&mut self) {
+        let app = &mut self.app;
+        self.terminal.draw(|frame| app.draw(frame)).unwrap();
+    }
+
+    fn handle(&mut self, event: Event) -> Action {
+        let action = self.app.handle(event);
+        self.draw();
+        action
+    }
+
+    fn mouse(&mut self, kind: MouseEventKind, pos: Position) {
+        self.handle(Event::Mouse(MouseEvent {
+            kind,
+            column: pos.x,
+            row: pos.y,
+            modifiers: KeyModifiers::NONE,
+        }));
+    }
+
+    fn click(&mut self, pos: Position) {
+        self.mouse(MouseEventKind::Down(MouseButton::Left), pos);
+        self.mouse(MouseEventKind::Up(MouseButton::Left), pos);
+    }
+
+    fn key(&mut self, code: KeyCode, modifiers: KeyModifiers) -> Action {
+        self.handle(Event::Key(KeyEvent::new(code, modifiers)))
+    }
+
+    fn ctrl(&mut self, c: char) -> Action {
+        self.key(KeyCode::Char(c), KeyModifiers::CONTROL)
+    }
+
+    fn typed(&mut self, text: &str) {
+        for c in text.chars() {
+            self.key(KeyCode::Char(c), KeyModifiers::NONE);
+        }
+    }
+
+    /// The text on the screen, a line per row.
+    fn screen(&self) -> String {
+        let buffer = self.terminal.backend().buffer();
+        let rows = buffer.content.chunks(usize::from(buffer.area.width));
+        let lines: Vec<String> = rows
+            .map(|row| row.iter().map(|cell| cell.symbol()).collect())
+            .collect();
+        lines.join("\n")
+    }
+
+    /// Scroll the transcript to its top.
+    fn top(&mut self) {
+        self.key(KeyCode::Tab, KeyModifiers::NONE);
+        self.key(KeyCode::Home, KeyModifiers::NONE);
+        self.key(KeyCode::Tab, KeyModifiers::NONE);
+        self.key(KeyCode::Tab, KeyModifiers::NONE);
+    }
+
+    /// Where the transcript shows the first row whose text has `text`.
+    fn find(&self, text: &str) -> Position {
+        let left = self.app.left();
+        let row = self.app.rows()[self.app.scroll()..]
+            .iter()
+            .position(|r| r.text().contains(text))
+            .unwrap();
+        Position::new(left.x + 4, left.y + row as u16)
+    }
+}
+
+#[test]
+fn it_starts_at_the_end() {
+    let screen = Screen::new();
+    let height = usize::from(screen.app.left().height);
+    assert_eq!(screen.app.scroll() + height, screen.app.rows().len());
+}
+
+#[test]
+fn a_click_anywhere_on_a_long_result_expands_it() {
+    let mut screen = Screen::new();
+    screen.top();
+    let pos = screen.find("warning 2");
+    let block = screen.app.block_at(pos).unwrap();
+    screen.click(pos);
+    assert!(screen.app.expanded().contains(&block));
+    let rows = screen.app.rows().iter().filter(|r| r.block == Some(block));
+    assert!(!rows.clone().any(|r| r.text().contains("… +")));
+    assert_eq!(rows.count(), 1 + 18 + 1);
+    // A click does not pick what it expands.
+    assert_eq!(screen.app.focus(), Focus::Prompt);
+
+    screen.click(pos);
+    assert!(screen.app.expanded().is_empty());
+}
+
+#[test]
+fn a_click_on_what_shows_whole_expands_nothing() {
+    let mut screen = Screen::new();
+    screen.top();
+    screen.click(screen.find("Let me check"));
+    let edit = screen.find("edit a.rs");
+    assert_eq!(screen.app.block_at(edit), None);
+    screen.click(edit);
+    assert!(screen.app.expanded().is_empty());
+}
+
+#[test]
+fn a_click_in_the_tree_goes_to_the_step() {
+    let mut screen = Screen::new();
+    let node = Node {
+        turn: 0,
+        step: Some(2),
+    };
+    let at = screen.app.tree_rows().iter().position(|r| r.node == node);
+    let tree = screen.app.tree();
+    screen.click(Position::new(tree.x + 6, tree.y + at.unwrap() as u16));
+    let top = &screen.app.rows()[screen.app.scroll()];
+    assert_eq!(top.node, Some(node));
+    assert!(top.text().contains("edit a.rs"));
+    assert_eq!(screen.app.focus(), Focus::Tree);
+}
+
+#[test]
+fn a_click_on_the_fold_mark_folds_the_turn() {
+    let mut screen = Screen::new();
+    let before = screen.app.tree_rows().len();
+    let tree = screen.app.tree();
+    screen.click(Position::new(tree.x, tree.y));
+    // The edit, the group of reads and the two commands.
+    assert_eq!(screen.app.tree_rows().len(), before - 4);
+}
+
+#[test]
+fn a_drag_selects_text() {
+    let mut screen = Screen::new();
+    screen.top();
+    let from = screen.find("Let me check");
+    let from = Position::new(screen.app.left().x, from.y);
+    screen.mouse(MouseEventKind::Down(MouseButton::Left), from);
+    let to = Position::new(from.x + 5, from.y + 2);
+    screen.mouse(MouseEventKind::Drag(MouseButton::Left), to);
+    assert_eq!(
+        screen.app.selected_text(),
+        "Let me check what clippy reports.\n\n✗ bash"
+    );
+    assert!(screen.app.expanded().is_empty());
+}
+
+#[test]
+fn ctrl_o_expands_and_crops_everything() {
+    let mut screen = Screen::new();
+    let cropped = screen.app.rows().len();
+    screen.ctrl('o');
+    assert!(screen.app.rows().len() > cropped);
+    assert!(!screen.app.rows().iter().any(|r| r.text().contains("… +")));
+    screen.ctrl('o');
+    assert_eq!(screen.app.rows().len(), cropped);
+}
+
+#[test]
+fn the_keys_pick_and_expand_a_call() {
+    let mut screen = Screen::new();
+    screen.key(KeyCode::Tab, KeyModifiers::NONE);
+    assert_eq!(screen.app.focus(), Focus::Transcript);
+    screen.key(KeyCode::Up, KeyModifiers::NONE);
+    screen.key(KeyCode::Enter, KeyModifiers::NONE);
+    assert_eq!(screen.app.expanded().len(), 1);
+}
+
+#[test]
+fn the_tree_goes_down_to_the_bottom() {
+    let screen = Screen::new();
+    let tree = screen.app.tree();
+    // The footer takes 4 rows under the transcript; the tree keeps one
+    // blank row at the bottom.
+    assert_eq!(screen.app.left().bottom() + 4, HEIGHT);
+    assert_eq!(tree.bottom() + 1, HEIGHT);
+    assert!(screen.app.prompt_area().right() <= tree.left());
+    let border = usize::from(tree.x - 2);
+    assert!(
+        screen
+            .screen()
+            .lines()
+            .all(|row| row.chars().nth(border) == Some('│'))
+    );
+}
+
+#[test]
+fn the_footer_tells_the_model_and_the_context() {
+    let mut screen = Screen::new();
+    let idle = screen.screen();
+    assert!(idle.contains("❯ Type a message…"));
+    assert!(idle.contains("claude-sonnet-4-5 ▰▰▱▱▱ medium · 18.2K/200K context"));
+
+    let usage = TokenUsage {
+        input: 150_000,
+        output: 10,
+        cached: 20_000,
+    };
+    screen.app.apply(Update::TurnEnd(Some(usage)));
+    screen.draw();
+    assert!(screen.screen().contains("· 170K/200K context"));
+}
+
+#[test]
+fn a_prompt_sends_the_text_typed() {
+    let mut screen = Screen::new();
+    screen.typed("hi there");
+    let action = screen.key(KeyCode::Enter, KeyModifiers::NONE);
+    assert_eq!(action, Action::Submit("hi there".to_owned()));
+    assert!(screen.screen().contains("❯ Type a message…"));
+}
+
+#[test]
+fn while_busy_messages_wait_and_esc_stops() {
+    let mut screen = Screen::new();
+    screen.app.start_prompt("go");
+    screen.draw();
+    assert!(screen.screen().contains("Working…"));
+    assert!(screen.screen().contains("esc to cancel"));
+
+    screen.typed("and this");
+    let Action::Submit(text) = screen.key(KeyCode::Enter, KeyModifiers::NONE) else {
+        panic!("not sent");
+    };
+    screen.app.queue(text);
+    screen.draw();
+    assert!(screen.screen().contains("↳ and this"));
+
+    assert_eq!(screen.key(KeyCode::Esc, KeyModifiers::NONE), Action::Cancel);
+    assert_eq!(screen.ctrl('c'), Action::Cancel);
+    screen.app.end_prompt(None);
+    screen.app.restore_queued(vec!["and this".to_owned()]);
+    screen.draw();
+    assert!(!screen.screen().contains("↳"));
+    assert!(screen.screen().contains("❯ and this"));
+}
+
+#[test]
+fn a_queued_message_leaves_the_queue_when_it_joins() {
+    let mut screen = Screen::new();
+    screen.app.start_prompt("go");
+    screen.app.queue("more".to_owned());
+    screen.app.apply(Update::Steered("more".to_owned()));
+    assert!(screen.app.queued().is_empty());
+    assert_eq!(
+        screen.app.conversation().turns.last().unwrap().prompt,
+        "more"
+    );
+}
+
+#[test]
+fn ctrl_c_clears_the_prompt_then_quits() {
+    let mut screen = Screen::new();
+    screen.typed("draft");
+    assert_eq!(screen.ctrl('c'), Action::None);
+    assert!(screen.screen().contains("❯ Type a message…"));
+    assert_eq!(screen.ctrl('c'), Action::Quit);
+}
+
+#[test]
+fn a_paste_goes_in_the_prompt() {
+    let mut screen = Screen::new();
+    screen.handle(Event::Paste("one\r\ntwo".to_owned()));
+    let action = screen.key(KeyCode::Enter, KeyModifiers::NONE);
+    assert_eq!(action, Action::Submit("one\ntwo".to_owned()));
+}

@@ -22,8 +22,8 @@ keeps no state: the model sends the whole plan each time.
 calls them all. The agent keeps the conversation as a `ChatRequest`,
 reports progress through a borrowed `Event` callback, and runs tool
 calls in its own process. This keeps the output and the persistence out
-of the core loop: `mh-cli` prints the events and saves them, and the
-terminal UI will draw them.
+of the core loop: `mh-cli` prints the events and saves them, and
+`mh-tui` draws them.
 
 A subagent, started by the `task` tool, is a second agent with an empty
 conversation that shares the `ToolContext` of the first, without `task`,

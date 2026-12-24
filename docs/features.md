@@ -1,9 +1,37 @@
 # Features
 
+## Chat
+
+`mh` with no prompt, in a terminal, opens the terminal UI in full
+screen. `--continue`, `--resume ID` and `--fork` open it on a session.
+
+- On the left, the conversation: the text of the model, its thoughts and
+  its tool calls, with their results cropped to 15 lines. Consecutive
+  reads and searches show as one group. A click on a cropped result, a
+  group or a thought shows it whole; Ctrl-O shows or crops them all.
+- On the right, a tree of the turns and their tool calls. A click on a
+  node shows it at the top of the conversation; a click on the fold mark
+  of a turn hides its calls.
+- Under the conversation, the prompt and a status line: the model, its
+  thinking effort and the context used.
+- Enter sends the prompt; `/name` runs a custom command, or asks for a
+  skill. While the agent works, what you send waits under the activity
+  line and joins the conversation before the next request to the model.
+  What has not joined when the prompt ends goes back to the prompt.
+- Esc stops the prompt. Ctrl-C stops it too, clears the prompt when idle,
+  and quits when the prompt is empty. Ctrl-D quits.
+- Tab moves between the prompt, the conversation and the tree. In the
+  conversation, the arrows pick a call and Enter shows it whole; in the
+  tree, Enter goes to the node picked and Space folds its turn. PageUp
+  and PageDown scroll.
+- A drag selects text and copies it to the clipboard through the
+  terminal (OSC 52). Shift and a drag uses the selection of the terminal.
+- The session is saved after each prompt, even a stopped one.
+
 ## Running a prompt
 
-`mh` runs one prompt, then exits. The prompt is the arguments, then what
-standard input holds when it is not a terminal, after a blank line.
+Otherwise `mh` runs one prompt, then exits. The prompt is the arguments,
+then what standard input holds when it is not a terminal, after a blank line.
 Standard input must be UTF-8 text of at most 4 MiB:
 
 ```sh
@@ -147,8 +175,8 @@ deny = ["web_search"]
 ```
 
 - `deny`: the model does not get the tool.
-- `ask`: each call waits for your answer. `mh` runs one prompt with
-  nobody to ask, so these tools are not offered; the terminal UI will ask.
+- `ask`: each call waits for your answer. Nobody answers yet, so these
+  tools are not offered; the terminal UI will ask.
 - `allow`: the tool runs, which is the default.
 
 A tool in several lists gets the strictest, and an unknown tool name is an
@@ -251,10 +279,11 @@ warning on every run.
 
 ## Waiting for the terminal UI
 
-These come with the terminal UI; `mh-core` already has what they need
-but the first:
+These come with the terminal UI; `mh-core` already has what they need:
 
-- Interactive chat, and a session picker for `--resume` without an ID.
+- A session picker for `--resume` without an ID.
+- Markdown, a multi-line editor, input history, slash commands and
+  `/undo`.
 - `ask_user`, and the `ask` permission.
 - Background commands of `bash`, such as a dev server kept running across
   prompts. `mh` exits after one prompt, which would stop them.

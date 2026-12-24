@@ -18,6 +18,7 @@
 
 use crate::config::{self, Config, GenericConfig};
 
+use std::collections::HashMap;
 use std::io::{self, IsTerminal, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -30,7 +31,7 @@ use crate::{
 use clap::Parser;
 use genai::chat::ChatMessage;
 use mh_core::oauth::{OAuthProvider, OAuthStore};
-use mh_core::tools::{Engine, OutputFiles, Searcher, ToolContext, WebClient};
+use mh_core::tools::{Diff, Engine, OutputFiles, Searcher, ToolContext, WebClient};
 use mh_core::{
     Agent, AuthConfig, Command, Error, Event, Installed, OutputSchema, SessionData, SessionStore,
     Skill, Skills, Thinking, TokenUsage,
@@ -44,8 +45,8 @@ const MAX_STDIN_BYTES: u64 = 4 << 20;
 /// Largest file `--output-schema` reads.
 const MAX_SCHEMA_BYTES: u64 = 256 << 10;
 
-/// A small coding agent for the terminal: runs one prompt, with standard
-/// input appended, then exits.
+/// A small coding agent for the terminal: chats in a terminal UI, or runs
+/// one prompt, with standard input appended, then exits.
 #[derive(Parser)]
 #[command(version)]
 struct Args {
@@ -253,6 +254,8 @@ pub struct Setup {
     pub agent: Agent,
     /// Where the prompts are saved, unless `--no-session`.
     pub session: Option<Session>,
+    /// The changes the `edit` calls of the history made, by call id.
+    pub diffs: HashMap<String, Diff>,
     /// The custom commands of the user.
     pub commands: Vec<Command>,
     /// What the user should know before the first prompt.
@@ -280,6 +283,7 @@ async fn run(
         mut session,
         commands,
         warnings,
+        ..
     } = setup(&args, &config, &cwd)?;
     for warning in &warnings {
         eprintln!("warning: {}", printable(warning));
@@ -338,6 +342,7 @@ fn setup(args: &Args, config: &Config, cwd: &Path) -> Result<Setup, Error> {
         model,
         thinking,
         history,
+        diffs,
         session,
     } = open_session(args, cwd, &config.generic)?;
 
@@ -353,6 +358,7 @@ fn setup(args: &Args, config: &Config, cwd: &Path) -> Result<Setup, Error> {
     Ok(Setup {
         agent: with_settings(agent, config)?,
         session,
+        diffs,
         commands: commands.commands,
         warnings,
     })
@@ -433,6 +439,7 @@ struct Opened {
     model: String,
     thinking: Thinking,
     history: Vec<ChatMessage>,
+    diffs: HashMap<String, Diff>,
     session: Option<Session>,
 }
 
@@ -470,6 +477,7 @@ fn open_session(args: &Args, cwd: &Path, defaults: &GenericConfig) -> Result<Ope
         model,
         thinking,
         history: Vec::new(),
+        diffs: HashMap::new(),
     })
 }
 
@@ -493,6 +501,7 @@ fn open_loaded_session(
         thinking,
         session: Some(session),
         history: data.messages,
+        diffs: data.diffs,
     })
 }
 

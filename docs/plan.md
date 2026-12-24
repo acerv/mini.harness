@@ -1,8 +1,8 @@
 # mini.harness plan
 
 mini.harness (`mh`) restarts harness (`kl`, `~/Projects/harness`) without the
-sandbox. Tools run in the `mh` process, as the user. The terminal UI comes
-later, as `mh-tui`. Until then `mh` runs one prompt and exits.
+sandbox. Tools run in the `mh` process, as the user. The terminal UI,
+`mh-tui`, grows step by step; `mh` with a prompt runs it and exits.
 
 ## Goals
 
@@ -69,8 +69,8 @@ variables replace `HARNESS_*`.
 
 ## What waits for the TUI
 
-- Interactive chat, slash commands, `/undo`, themes,
-  Markdown, `--notify`, the session picker (`--resume` without an ID).
+- Slash commands, `/undo`, themes, Markdown, `--notify`, the session
+  picker (`--resume` without an ID).
 - `ask_user` and `ask` permissions: `mh-core` keeps them, but with one
   prompt there is nobody to ask, so these tools are not offered.
 - Background `bash` commands: `mh-tools` has them, but `mh` exits after
@@ -120,7 +120,8 @@ mh --login anthropic
 mh --install-skills
 ```
 
-No prompt and no standard input is an error until the TUI exists. Exit
+No prompt and no standard input opens the TUI in a terminal, and is an
+error elsewhere. Exit
 codes: 0 done, 1 any error, 2 a wrong command line, 128 plus the signal
 when one stopped `mh`. Ctrl-C, `SIGTERM` and `SIGHUP` stop the prompt,
 kill the running commands and save the session.
@@ -164,3 +165,6 @@ session, in full screen with the mouse:
   see the calls run; Esc stops it.
 - The colors and the backgrounds of Tokyo Night, whatever the colors of
   the terminal.
+
+The first `mh-tui` chats with this layout, on the real agent and its
+sessions.

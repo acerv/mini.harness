@@ -11,10 +11,15 @@ name = "mh"
 path = "src/main.rs"
 
 [dependencies]
+base64.workspace = true
+genai.workspace = true
 mh-cli.workspace = true
 mh-core.workspace = true
+ratatui.workspace = true
+serde_json.workspace = true
+tokio = { workspace = true, features = ["macros", "sync", "time"] }
+unicode-width.workspace = true
 
 [dev-dependencies]
 rustix = { workspace = true, features = ["process"] }
-serde_json.workspace = true
 tempfile.workspace = true
