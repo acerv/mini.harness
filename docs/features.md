@@ -3,8 +3,8 @@
 ## Running a prompt
 
 `mh` runs one prompt, then exits. The prompt is the arguments, then what
-standard input holds when it is not a terminal (up to 4 MiB), after a
-blank line:
+standard input holds when it is not a terminal, after a blank line.
+Standard input must be UTF-8 text of at most 4 MiB:
 
 ```sh
 mh "fix the typo in README.md"
@@ -14,21 +14,27 @@ mh < task.md
 
 - The text of the model goes to standard output as it comes. Each tool
   call shows as one line, `→ bash {"command":"cargo test"}`, and its
-  result as another, both cut short.
+  result as another, `← {"exit_code":0,...}`: their first line, up to 120
+  characters.
 - Notices go to standard error: retries, compactions, a reply cut at the
   token limit, warnings about skills and commands.
-- Exit codes: 0 when the prompt ended well, 1 when it failed, 2 on a wrong
-  command line, and 128 plus the signal when one stopped it.
+- `@path` in the prompt attaches the file, read as the `read` tool reads
+  it, images included; up to 10 files. A word that names no file stays a
+  word.
+- Exit codes: 0 when the prompt ended well, 1 on any error (the prompt
+  failed, no prompt, a wrong config), 2 on a wrong command line, and 128
+  plus the signal when one stopped it.
 - Ctrl-C, `SIGTERM` or `SIGHUP` stops the prompt, kills the commands it
-  runs and saves the session so far.
-- No prompt and no standard input is an error.
+  runs and saves the session so far. A second signal exits at once.
 
 ### Structured answers
 
 `--output-schema FILE` makes the answer a JSON value matching the JSON
 Schema in `FILE`. The schema is added to the prompt and the answer is
 checked: `mh` asks once more with what is wrong, then fails with exit
-code 1. Only the value is printed, on one line:
+code 1. Only the value is printed, on one line, without the text, the
+tool calls or the notices; warnings about skills and commands still
+show:
 
 ```sh
 mh --output-schema todo.json "list the TODOs" | jq .
@@ -37,18 +43,28 @@ mh --output-schema todo.json "list the TODOs" | jq .
 The keywords checked are `type`, `enum`, `const`, `properties`,
 `required`, `additionalProperties`, `items`, `minItems`, `maxItems`,
 `minimum`, `maximum`, `minLength`, `maxLength`, `anyOf`, `oneOf` and
-`allOf`. A schema using any other, such as `$ref` or `pattern`, is
-refused, so that no answer passes a rule nobody checked.
+`allOf`, plus the annotations `$schema`, `$id`, `$comment`, `title`,
+`description`, `default` and `examples`, which constrain nothing. A
+schema using any other, such as `$ref` or `pattern`, is refused, so that
+no answer passes a rule nobody checked. The schema file is at most
+256 KiB.
 
 ## Agent
 
 - Streaming replies, with configurable thinking effort.
-- Rate limits, overloaded servers and dropped connections are retried up to
-  five times with exponential backoff (1 s to 16 s), honoring `Retry-After`.
-- Read-only tools (`read`, `ls`, `find`, `grep`) run in parallel.
-- `AGENTS.md` instructions are loaded from `~/.mh/AGENTS.md`, the
-  repository root, and the current folder. A symlinked `AGENTS.md` is
-  followed.
+- Rate limits, overloaded servers, timeouts, server errors and dropped
+  connections are retried up to five times with exponential backoff (1 s
+  to 16 s). A `Retry-After` of up to 60 s is honored; a longer one fails
+  at once.
+- Consecutive calls of read-only tools (`read`, `ls`, `find`, `grep`, and
+  read-only tasks) run in parallel.
+- The same call made 3 times in a row is refused, so a stuck model does
+  not loop.
+- `AGENTS.md` instructions are loaded from `~/.mh/AGENTS.md`, then from
+  every folder from the root of the git repository down to the current
+  folder, or the current folder alone outside a repository. A symlinked
+  `AGENTS.md` is followed. Each file is read up to 64 KiB, and all of
+  them up to 256 KiB.
 - Skills: folders with a `SKILL.md` in `~/.mh/skills`. Only each skill's
   name and description are in the system prompt; the model loads the rest
   with the `skill` tool when a task needs it. See [Skills](#skills).
@@ -59,21 +75,24 @@ refused, so that no answer passes a rule nobody checked.
 
 - Sessions are saved as JSONL, one folder per working folder, in
   `~/.mh/sessions`. They are appended to as they go, and rewritten without
-  the replaced messages on compaction, so long ones stay small enough to
-  resume.
+  the replaced messages on compaction (but the first, which names the
+  session), so long ones stay small enough to resume.
 - `--continue` goes on with the latest session of the folder,
-  `--resume ID` with any of them. A resumed session keeps its model and thinking
-  effort, unless `--model` or `--thinking` asks for another.
+  `--resume ID` with any of them. A resumed session keeps its model and
+  thinking effort, unless `--model` (or `MH_MODEL`) or `--thinking` asks
+  for another.
 - `--fork` goes on in a copy of the session, so you can try another
   direction: the session it copies stays as it was. Only the conversation
   is copied, not the files.
 - `--no-session` reads and writes no session.
 - The conversation is compacted when the prompt tokens reach
   `auto_compact_tokens` (100K by default): the model sums it up, and the
-  summary replaces it.
+  summary replaces it. This may happen after the answer, just before `mh`
+  exits.
 - When the provider refuses a request as larger than the context window,
-  the outputs of old tool calls are dropped from the conversation and the
-  turn is asked again.
+  the outputs and images of old tool calls are replaced by a short note,
+  and the turn is asked again; those of the last turn stay. The session
+  file keeps them whole.
 
 ## Tools
 
@@ -83,10 +102,13 @@ you.
 
 - `read` hands PNG, JPEG, GIF and WebP images (up to 3.5 MB) to the model.
   They are not saved in the session.
-- `edit` applies changes atomically and returns a diff with line numbers.
+- `edit` applies changes atomically and returns the number of
+  replacements. Its diff is saved in the session, for the terminal UI to
+  show.
 - `edit` and `write` refuse a file that changed since the model last read
-  or wrote it, for example one you saved in your editor meanwhile: the
-  model has to read it again first, so your change is not lost.
+  or wrote it in this run, for example one you saved in your editor
+  meanwhile: the model has to read it again first, so your change is not
+  lost.
 - `bash` returns cleaned output with a timeout and line limits. Its
   commands get a filtered environment, without your API keys: see
   [Environment of commands](configuration.md#environment-of-commands).
@@ -101,14 +123,14 @@ you.
   tools that change nothing (`read`, `ls`, `find`, `grep`, `web_fetch`,
   `web_search`, `skill`); up to 4 of those asked together run at the same
   time. Other tasks run one at a time.
-- `web_fetch` reads a web page as Markdown (or raw with `raw: true`), 24 KB
-  at a time. It reaches public addresses only, unless hosts are listed
-  in `web_hosts`: then it reaches only those and their
-  subdomains, private addresses included. This limits `web_fetch`, not
-  the commands of `bash`.
+- `web_fetch` reads a web page as Markdown (or raw with `raw: true`),
+  24 KiB at a time, from a page of at most 5 MiB. It reaches public
+  addresses only, unless hosts are listed in `web_hosts`: then it reaches
+  only those and their subdomains, private addresses included. This
+  limits `web_fetch`, not the commands of `bash`.
 - `web_search` returns the titles, URLs and snippets of up to 10 results.
   It asks DuckDuckGo, or the SearXNG instance set with `searxng_url`.
-- `skill` returns the `SKILL.md` of a skill and its folder, up to 64 KB.
+- `skill` returns the `SKILL.md` of a skill and its folder, up to 64 KiB.
   It is offered when there are skills.
 - Tool results are bounded JSON, with `{"error": "..."}` responses so the
   model recovers instead of derailing.
@@ -150,14 +172,17 @@ description: Write release notes from the git log. Use when asked for a changelo
 Run `scripts/collect.sh <tag>` and group the commits by crate...
 ```
 
-The name is up to 64 lowercase letters, digits and hyphens. Skills come
-only from `~/.mh/skills`, which you control: projects cannot bring their
-own. Up to 100 skill folders are read; `mh` warns about the skills it
-cannot use. Neither `~/.mh/skills`, a skill folder nor its `SKILL.md` may
-be a symlink, so only what you put there is used.
+The name is up to 64 lowercase letters, digits and hyphens, neither
+starting nor ending with a hyphen. The front matter must fit in the first
+8 KiB. Skills come only from `~/.mh/skills`, which you control: projects
+cannot bring their own. Up to 100 skill folders are read; `mh` warns
+about a bad front matter and about too many folders. Neither
+`~/.mh/skills`, a skill folder nor its `SKILL.md` may be a symlink, so
+only what you put there is used: a symlink is skipped.
 
 The model loads a skill with the `skill` tool when a request matches its
-description. Or ask for one by name, with the task after it:
+description. Or ask for one by name, with the task after it: the system
+prompt tells the model that `/<name>` asks for that skill.
 
 ```sh
 mh "/release-notes since v0.1, only user-visible changes"
@@ -172,11 +197,11 @@ repository, installed only when you ask:
 mh --install-skills
 ```
 
-`~/.mh/skills/.bundled` records the version of each skill installed.
+`~/.mh/skills/.bundled` records a hash of each `SKILL.md` installed.
 Running `mh --install-skills` again adds the missing skills and updates the
 ones you did not change; one you edited is kept, and the new version is
 written beside it as `SKILL.md.new`. Once installed, `mh` warns when it
-comes with newer versions.
+comes with new or newer skills.
 
 They include:
 
@@ -189,7 +214,8 @@ They include:
 - `concise`, which keeps replies short and plain.
 
 To bundle another skill, add its folder, holding a `SKILL.md` whose name is
-the folder's, to `skills/`: the build picks up every folder there.
+the folder's, to `skills/`: the build picks up every folder there. Only
+the `SKILL.md` of a bundled skill is built in, not other files.
 
 ## Custom commands
 
@@ -217,13 +243,16 @@ full text.
 
 The name is up to 64 lowercase letters, digits and hyphens. Commands come
 only from `~/.mh/commands`, which you control: projects cannot bring their
-own, and neither the folder nor a command file may be a symlink. Up to 100
-files of at most 32 KiB are read; `mh` warns about the ones it cannot use.
-A custom command wins over a skill of the same name, with a warning.
+own, and neither the folder nor a command file may be a symlink: a
+symlink is skipped. Up to 100 files of at most 32 KiB are read; `mh`
+warns about a bad name or front matter, a file too large, and too many
+files. A custom command wins over a skill of the same name, with a
+warning on every run.
 
 ## Waiting for the terminal UI
 
-`mh-core` has these already; the terminal UI will use them:
+These come with the terminal UI; `mh-core` already has what they need
+but the first:
 
 - Interactive chat, and a session picker for `--resume` without an ID.
 - `ask_user`, and the `ask` permission.

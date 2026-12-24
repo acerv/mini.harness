@@ -23,10 +23,10 @@ later, as `mh-tui`. Until then `mh` runs one prompt and exits.
 | `mh-core`  | `harness-core`                  | Agent loop, retry, auth, OAuth, models, prompt, sessions, skills, commands, host tools    |
 | `mh-cli`   | the print mode of `harness-tui` | A library and the `mh` binary: options, config, one prompt                                |
 
-`mh-tui` will depend on `mh-core` and add the UI, the interactive chat,
-`/undo`, `/diff` and the session picker. `mh-cli` is a library too, so
-that `mh-tui` can reuse its session saving, statistics, signal handling
-and the protection of the API keys.
+`mh-tui` will depend on `mh-core` and `mh-cli`, and add the UI, the
+interactive chat, `/undo`, `/diff` and the session picker. `mh-cli` is a
+library too, so that `mh-tui` can reuse its session saving, statistics,
+signal handling and the protection of the API keys.
 
 Files live in `~/.mh`: `config.toml`, `auth.toml`, `oauth.toml`,
 `AGENTS.md`, `skills/`, `commands/`, `sessions/`. `MH_*` environment
@@ -43,6 +43,8 @@ variables replace `HARNESS_*`.
   `--deny-read`, `--allow-connect`, `--network`, `--allow-host`,
   `--max-processes`, `--tmp-size`, `--max-memory`, and the `[sandbox]`
   section.
+- Options of the TUI, until it comes: `-p`/`--print`, `--output-format`,
+  `--background-commands`, `--theme`, `--code-theme`, `--notify`.
 - Options that repeat a config key, but `--model` and `--thinking`:
   `--auto-compact-tokens`, `--web-host`, `--searxng-url`, `--pass-env`,
   `--allow-tool`, `--ask-tool`, `--deny-tool`, and the variables
@@ -51,17 +53,19 @@ variables replace `HARNESS_*`.
 - Refusing to run as root, and gating the web tools behind `--network`:
   the web tools are always offered.
 - The symlink check on `AGENTS.md`: a symlinked `AGENTS.md` is followed.
-- Dependencies: `hakoniwa`, `seccompiler`, `caps`, `indexmap`,
-  `openssl-probe`; `nix` (now `rustix`), `scopeguard`, `thiserror`, `fnv`
-  and `chrono` (replaced by small code of our own). `chrono` is still in
-  the tree through `oauth2`.
+- Direct dependencies: `hakoniwa`, `seccompiler`, `caps`, `indexmap`,
+  `openssl-probe`, `libc`; `nix` (now `rustix`); `scopeguard`,
+  `thiserror`, `fnv`, `url` and `chrono` (replaced by small code of our
+  own). Some still come in through other crates: `chrono` through
+  `oauth2`, `thiserror` through `oauth2` and `quinn`, `fnv` and
+  `indexmap` through `h2`, `scopeguard` through `encoding_rs`.
 
 ## What waits for the TUI
 
 - Interactive chat, line mode, slash commands, `/undo`, `/diff`, themes,
   Markdown, `--notify`, the session picker (`--resume` without an ID).
-- `ask_user` and `ask` permissions: `mh-core` keeps them, but with `-p`
-  there is nobody to ask, so these tools are not offered.
+- `ask_user` and `ask` permissions: `mh-core` keeps them, but with one
+  prompt there is nobody to ask, so these tools are not offered.
 - Background `bash` commands: `mh-tools` has them, but `mh` exits after
   one prompt, which stops them, so it does not offer them.
 - Plan mode: `mh-core` has it, the TUI turns it on.
@@ -76,10 +80,12 @@ variables replace `HARNESS_*`.
 - Tools: `read` (with images), `write`, `edit`, `ls`, `find`, `grep`,
   `bash`, `todo`, `task` (subagents, read-only ones in parallel),
   `web_fetch`, `web_search` (DuckDuckGo or SearXNG), `skill`.
-- `AGENTS.md` from `~/.mh`, the repository root and the current folder.
+- `AGENTS.md` from `~/.mh`, and from every folder from the repository
+  root down to the current folder.
 - Skills, bundled skills (`--install-skills`), custom commands
   (`mh "/review the last commit"`).
-- Permissions: `allow` and `deny`, from the config file.
+- Permissions: `allow`, `ask` and `deny`, from the config file; `ask`
+  tools are not offered until the TUI.
 - Sessions: JSONL per folder, `--continue`, `--resume ID`, `--fork`,
   `--no-session`.
 - Auth: `auth.toml`, environment variables, `--login`/`--logout anthropic`.
@@ -108,8 +114,9 @@ mh --install-skills
 ```
 
 No prompt and no standard input is an error until the TUI exists. Exit
-codes: 0 done, 1 the prompt failed, 2 a wrong command line. Ctrl-C stops
-the prompt, kills the running commands and saves the session.
+codes: 0 done, 1 any error, 2 a wrong command line, 128 plus the signal
+when one stopped `mh`. Ctrl-C, `SIGTERM` and `SIGHUP` stop the prompt,
+kill the running commands and save the session.
 
 ## Steps
 
@@ -123,7 +130,11 @@ sandbox branches, keep its tests and make them pass. Each step ends with
    the tests of `harness-exec` but the sandbox and proxy ones.
 3. **Agent.** All of `mh-core`: agent loop, retry, auth, OAuth, models,
    prompt, sessions, compaction, host tools, skills, commands,
-   permissions. `mh-cli` runs one prompt with every option above.
-4. **Docs.** README, configuration and architecture, from what was built.
+   permissions. `mh-cli` runs one prompt.
+4. **Docs.** README, configuration, features and architecture, from what
+   was built.
+
+All four are done. Since then, the options that repeat a config key went,
+but `--model` and `--thinking`.
 
 Then `mh-tui`.
