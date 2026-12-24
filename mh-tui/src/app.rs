@@ -18,6 +18,8 @@ use ratatui::layout::{Constraint, Layout, Margin, Position, Rect};
 use ratatui::style::Color;
 
 use crate::footer::{self, Activity, Footer, SPINNER};
+use crate::history::History;
+use crate::input::Input;
 use crate::markdown;
 use crate::model::{Block, Conversation, Node, Status, Step, blocks};
 use crate::text::slice_cols;
@@ -93,7 +95,8 @@ pub struct App {
     /// Turns whose steps the tree hides.
     folded: HashSet<usize>,
     focus: Focus,
-    input: String,
+    input: Input,
+    history: History,
     /// Messages sent while the agent works, until they join.
     queued: Vec<String>,
     /// When the prompt that runs started.
@@ -125,14 +128,16 @@ pub struct App {
 }
 
 impl App {
-    pub fn new(conversation: Conversation, status: StatusInfo) -> Self {
+    /// The screen of `conversation`, with `history` for the prompt.
+    pub fn new(conversation: Conversation, status: StatusInfo, history: History) -> Self {
         Self {
             conversation,
             status,
             expanded: HashSet::new(),
             folded: HashSet::new(),
             focus: Focus::Prompt,
-            input: String::new(),
+            input: Input::default(),
+            history,
             queued: Vec::new(),
             busy: None,
             scroll: 0,
@@ -238,9 +243,9 @@ impl App {
         let mut all = texts.join("\n\n");
         if !self.input.is_empty() {
             all.push_str("\n\n");
-            all.push_str(&self.input);
+            all.push_str(self.input.text());
         }
-        self.input = all;
+        self.input.set_text(&all);
     }
 
     pub fn notice(&mut self, text: &str) {
@@ -310,8 +315,9 @@ impl App {
         let [main, side] = Layout::horizontal([Fill(1), Length(tree::WIDTH)]).areas(frame.area());
         frame.buffer_mut().set_style(main, theme::BASE);
         frame.buffer_mut().set_style(side, theme::SIDEBAR);
-        let [left, bottom] = Layout::vertical([Fill(1), Length(footer.height())])
-            .areas(main.inner(Margin::new(1, 0)));
+        let main = main.inner(Margin::new(1, 0));
+        let [left, bottom] =
+            Layout::vertical([Fill(1), Length(footer.height(main.width))]).areas(main);
         let [border, side] = Layout::horizontal([Length(1), Fill(1)]).areas(side);
         for y in border.top()..border.bottom() {
             let cell = &mut frame.buffer_mut()[(border.x, y)];
@@ -466,8 +472,7 @@ impl App {
             }
             Event::Paste(text) => {
                 if self.focus == Focus::Prompt {
-                    self.input
-                        .push_str(&text.replace("\r\n", "\n").replace('\r', "\n"));
+                    self.input.paste(&text);
                 }
                 Action::None
             }
@@ -481,7 +486,8 @@ impl App {
         match key.code {
             KeyCode::Char('c') if ctrl && self.busy.is_some() => return Action::Cancel,
             KeyCode::Char('c') if ctrl && !self.input.is_empty() => self.input.clear(),
-            KeyCode::Char('c' | 'd') if ctrl => return Action::Quit,
+            KeyCode::Char('c') if ctrl => return Action::Quit,
+            KeyCode::Char('d') if ctrl && self.input.is_empty() => return Action::Quit,
             KeyCode::Char('o') if ctrl => self.toggle_all(),
             KeyCode::Tab => self.focus = self.focus.next(),
             KeyCode::Esc if self.busy.is_some() => return Action::Cancel,
@@ -493,7 +499,7 @@ impl App {
             KeyCode::PageUp => self.scroll_up(page),
             KeyCode::PageDown => self.scroll_down(page),
             code => match self.focus {
-                Focus::Prompt => return self.prompt_key(code, ctrl),
+                Focus::Prompt => return self.prompt_key(key),
                 Focus::Transcript => self.transcript_key(code),
                 Focus::Tree => self.tree_key(code),
             },
@@ -501,19 +507,23 @@ impl App {
         Action::None
     }
 
-    fn prompt_key(&mut self, code: KeyCode, ctrl: bool) -> Action {
-        match code {
-            KeyCode::Char(c) if !ctrl => self.input.push(c),
-            KeyCode::Backspace => {
-                self.input.pop();
-            }
-            KeyCode::Enter if !self.input.trim().is_empty() => {
-                self.follow = true;
-                return Action::Submit(std::mem::take(&mut self.input));
-            }
-            _ => {}
+    /// Edit the prompt with `key`, or send it on Enter.
+    fn prompt_key(&mut self, key: KeyEvent) -> Action {
+        if key.code != KeyCode::Enter || !key.modifiers.is_empty() {
+            self.input.handle_key(key, self.history.entries());
+            return Action::None;
         }
-        Action::None
+        if self.input.text().trim().is_empty() {
+            return Action::None;
+        }
+        let text = self.input.take();
+        if let Err(err) = self.history.record(&text) {
+            self.notice(&format!(
+                "warning: could not save the prompt history: {err}"
+            ));
+        }
+        self.follow = true;
+        Action::Submit(text)
     }
 
     fn transcript_key(&mut self, code: KeyCode) {

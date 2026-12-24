@@ -6,6 +6,8 @@
 
 pub mod app;
 mod footer;
+pub mod history;
+pub mod input;
 pub mod markdown;
 pub mod model;
 mod terminal;
@@ -26,6 +28,7 @@ use tokio::sync::mpsc;
 use tokio::time::{MissedTickBehavior, interval};
 
 use app::{Action, App, StatusInfo};
+use history::History;
 use model::Conversation;
 use terminal::{Events, Screen};
 use update::Update;
@@ -55,10 +58,11 @@ pub async fn run(setup: Setup, mut signals: Signals) -> Result<ExitCode, Error> 
         compact_at: agent.auto_compact(),
         usage: session.as_ref().map(Session::usage).unwrap_or_default(),
     };
+    let history = mh_cli::config::history_path().map_or_else(History::default, History::load);
     let mut ui = Ui {
         screen: Screen::new()?,
         events: Events::spawn(),
-        app: App::new(conversation, status),
+        app: App::new(conversation, status, history),
     };
     loop {
         ui.draw()?;

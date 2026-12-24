@@ -14,12 +14,15 @@ screen. `--continue`, `--resume ID` and `--fork` open it on a session.
   of a turn hides its calls.
 - Under the conversation, the prompt and a status line: the model, its
   thinking effort and the context used.
-- Enter sends the prompt; `/name` runs a custom command, or asks for a
-  skill. While the agent works, what you send waits under the activity
+- Enter sends the prompt; Shift-Enter, Alt-Enter or Ctrl-J starts a new
+  line. Up and Down past the first and last lines bring back the prompts
+  sent before, kept in `~/.mh/history`. `/name` runs a custom command, or
+  asks for a skill. While the agent works, what you send waits under the activity
   line and joins the conversation before the next request to the model.
   What has not joined when the prompt ends goes back to the prompt.
 - Esc stops the prompt. Ctrl-C stops it too, clears the prompt when idle,
-  and quits when the prompt is empty. Ctrl-D quits.
+  and quits when the prompt is empty. Ctrl-D quits when the prompt is
+  empty.
 - Tab moves between the prompt, the conversation and the tree. In the
   conversation, the arrows pick a call and Enter shows it whole; in the
   tree, Enter goes to the node picked and Space folds its turn. PageUp
@@ -282,7 +285,7 @@ warning on every run.
 These come with the terminal UI; `mh-core` already has what they need:
 
 - A session picker for `--resume` without an ID.
-- A multi-line editor, input history, slash commands and `/undo`.
+- Slash commands and `/undo`.
 - `ask_user`, and the `ask` permission.
 - Background commands of `bash`, such as a dev server kept running across
   prompts. `mh` exits after one prompt, which would stop them.

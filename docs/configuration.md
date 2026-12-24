@@ -136,3 +136,4 @@ Everything `mh` keeps lives in `~/.mh`:
 | `skills/`     | Skills, see [Skills](features.md#skills)                            |
 | `commands/`   | Custom commands, see [Custom commands](features.md#custom-commands) |
 | `sessions/`   | Conversations, one folder per working folder                        |
+| `history`     | The last 200 prompts sent in the terminal UI                        |

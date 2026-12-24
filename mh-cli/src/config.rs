@@ -171,6 +171,11 @@ pub fn commands_dir() -> Option<PathBuf> {
     Some(mh_dir()?.join("commands"))
 }
 
+/// Where the prompts sent are kept: `~/.mh/history`.
+pub fn history_path() -> Option<PathBuf> {
+    Some(mh_dir()?.join("history"))
+}
+
 /// Where conversation sessions are stored: `~/.mh/sessions`.
 pub fn sessions_dir() -> Option<PathBuf> {
     Some(mh_dir()?.join("sessions"))

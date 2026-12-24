@@ -12,8 +12,9 @@ use mh_core::Thinking;
 use ratatui::Frame;
 use ratatui::layout::{Constraint, Layout, Position, Rect};
 use ratatui::text::{Line, Span};
-use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
+use unicode_width::UnicodeWidthStr;
 
+use crate::input::Input;
 use crate::text::truncate;
 use crate::theme;
 
@@ -36,8 +37,11 @@ const SHIMMER_WIDTH: usize = 2;
 /// Least columns between the two sides of the status line.
 const STATUS_GAP: usize = 2;
 
-/// Rows of the rules, the prompt and the status line.
-const FIXED_ROWS: u16 = 4;
+/// Rows of the rules and the status line.
+const FIXED_ROWS: u16 = 3;
+
+/// Most rows of the prompt that show.
+const MAX_EDITOR_ROWS: usize = 8;
 
 /// Most messages waiting for the agent that show.
 const MAX_QUEUED_ROWS: usize = 3;
@@ -53,7 +57,7 @@ pub struct Activity {
 /// The footer as the next draw shows it.
 #[derive(Debug)]
 pub struct Footer<'a> {
-    pub input: &'a str,
+    pub input: &'a Input,
     pub activity: Option<Activity>,
     /// Messages sent while the agent works, waiting for it.
     pub queued: &'a [String],
@@ -71,10 +75,16 @@ pub struct Footer<'a> {
 }
 
 impl Footer<'_> {
-    /// Rows it takes: a blank row on each side of the activity.
-    pub fn height(&self) -> u16 {
+    /// Rows it takes in `width` columns: a blank row on each side of the
+    /// activity.
+    pub fn height(&self, width: u16) -> u16 {
         let activity = if self.activity.is_some() { 3 } else { 0 };
-        FIXED_ROWS + activity + self.queued_rows() as u16
+        FIXED_ROWS + activity + (self.queued_rows() + self.editor_rows(width)) as u16
+    }
+
+    fn editor_rows(&self, width: u16) -> usize {
+        let rows = self.input.layout(editor_width(width)).rows.len();
+        rows.clamp(1, MAX_EDITOR_ROWS)
     }
 
     fn queued_rows(&self) -> usize {
@@ -89,7 +99,7 @@ impl Footer<'_> {
             Length(activity_rows),
             Length(self.queued_rows() as u16),
             Length(1),
-            Length(1),
+            Length(self.editor_rows(area.width) as u16),
             Length(1),
             Length(1),
         ])
@@ -145,31 +155,46 @@ impl Footer<'_> {
         ])
     }
 
-    /// The prompt, scrolled to show its end when it is wider than `area`.
+    /// The prompt in `area`, scrolled to show the cursor.
     fn render_editor(&self, frame: &mut Frame, area: Rect) {
-        let room = usize::from(area.width).saturating_sub(PROMPT.width() + 1);
-        let text = if self.input.is_empty() {
+        let prompt = Span::styled(PROMPT, theme::PROMPT);
+        if self.input.is_empty() {
             let hint = if self.activity.is_some() {
                 BUSY_HINT
             } else {
                 HINT
             };
-            Span::styled(hint, theme::MUTED)
-        } else {
-            Span::raw(tail(self.input, room).to_owned())
-        };
-        let cursor = PROMPT.width() + text.width().min(room);
-        frame.render_widget(
-            Line::from(vec![Span::styled(PROMPT, theme::PROMPT), text]),
-            area,
-        );
-        if self.cursor {
-            let x = if self.input.is_empty() {
-                PROMPT.width()
+            let line = Line::from(vec![prompt, Span::styled(hint, theme::MUTED)]);
+            frame.render_widget(line, area);
+            self.set_cursor(frame, area, 0, 0);
+            return;
+        }
+        let layout = self.input.layout(editor_width(area.width));
+        let shown = usize::from(area.height);
+        let scroll = layout.cursor_row.saturating_sub(shown.saturating_sub(1));
+        for (i, (y, text)) in (area.top()..).zip(&layout.rows[scroll..]).enumerate() {
+            let prefix = if scroll + i == 0 {
+                prompt.clone()
             } else {
-                cursor
+                Span::raw(" ".repeat(PROMPT.width()))
             };
-            frame.set_cursor_position(Position::new(area.x + x as u16, area.y));
+            let row = Rect {
+                y,
+                height: 1,
+                ..area
+            };
+            frame.render_widget(Line::from(vec![prefix, Span::raw(text.as_str())]), row);
+        }
+        self.set_cursor(frame, area, layout.cursor_row - scroll, layout.cursor_col);
+    }
+
+    /// Put the cursor, when the prompt has it, at `row` and `col` of the
+    /// text in `area`.
+    fn set_cursor(&self, frame: &mut Frame, area: Rect, row: usize, col: usize) {
+        if self.cursor {
+            let x = area.x + (PROMPT.width() + col) as u16;
+            let y = area.y + row as u16;
+            frame.set_cursor_position(Position::new(x.min(area.right().saturating_sub(1)), y));
         }
     }
 
@@ -208,16 +233,9 @@ impl Footer<'_> {
     }
 }
 
-/// The end of `text` that fits in `width` columns.
-fn tail(text: &str, width: usize) -> &str {
-    let mut cols = 0;
-    for (i, ch) in text.char_indices().rev() {
-        cols += ch.width().unwrap_or(0);
-        if cols > width {
-            return &text[i + ch.len_utf8()..];
-        }
-    }
-    text
+/// Columns of the text of the prompt in `width`.
+fn editor_width(width: u16) -> usize {
+    usize::from(width).saturating_sub(PROMPT.width()).max(1)
 }
 
 /// `thinking` as a gauge filled by effort, then its name; only the name

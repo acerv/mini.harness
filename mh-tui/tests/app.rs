@@ -5,6 +5,7 @@
 
 use mh_core::{Thinking, TokenUsage};
 use mh_tui::app::{Action, App, Focus, StatusInfo};
+use mh_tui::history::History;
 use mh_tui::model::{Conversation, Node};
 use mh_tui::update::Update;
 use ratatui::Terminal;
@@ -102,7 +103,7 @@ impl Screen {
     fn new() -> Self {
         let mut screen = Self {
             terminal: Terminal::new(TestBackend::new(110, HEIGHT)).unwrap(),
-            app: App::new(conversation(), status()),
+            app: App::new(conversation(), status(), History::default()),
         };
         screen.draw();
         screen
@@ -361,6 +362,7 @@ fn a_queued_message_leaves_the_queue_when_it_joins() {
 fn ctrl_c_clears_the_prompt_then_quits() {
     let mut screen = Screen::new();
     screen.typed("draft");
+    assert_eq!(screen.ctrl('d'), Action::None);
     assert_eq!(screen.ctrl('c'), Action::None);
     assert!(screen.screen().contains("❯ Type a message…"));
     assert_eq!(screen.ctrl('c'), Action::Quit);
@@ -372,4 +374,29 @@ fn a_paste_goes_in_the_prompt() {
     screen.handle(Event::Paste("one\r\ntwo".to_owned()));
     let action = screen.key(KeyCode::Enter, KeyModifiers::NONE);
     assert_eq!(action, Action::Submit("one\ntwo".to_owned()));
+}
+
+#[test]
+fn the_prompt_grows_with_its_lines() {
+    let mut screen = Screen::new();
+    let height = screen.app.left().height;
+    screen.typed("one");
+    screen.key(KeyCode::Enter, KeyModifiers::SHIFT);
+    screen.typed("two");
+    assert_eq!(screen.app.left().height, height - 1);
+    assert!(screen.screen().contains("❯ one"));
+    let action = screen.key(KeyCode::Enter, KeyModifiers::NONE);
+    assert_eq!(action, Action::Submit("one\ntwo".to_owned()));
+    assert_eq!(screen.app.left().height, height);
+}
+
+#[test]
+fn up_brings_back_the_prompts_sent() {
+    let mut screen = Screen::new();
+    screen.typed("first");
+    screen.key(KeyCode::Enter, KeyModifiers::NONE);
+    screen.typed("draft");
+    screen.key(KeyCode::Up, KeyModifiers::NONE);
+    let action = screen.key(KeyCode::Enter, KeyModifiers::NONE);
+    assert_eq!(action, Action::Submit("first".to_owned()));
 }
