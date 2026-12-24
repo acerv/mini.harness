@@ -1,0 +1,6 @@
+# Advisories without a fix we can apply: the crate has no maintained
+# replacement. Revisit when it moves on.
+[advisories]
+ignore = [
+    "RUSTSEC-2026-0543", # chrono unmaintained
+]

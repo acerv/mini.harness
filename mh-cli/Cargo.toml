@@ -1,0 +1,14 @@
+[package]
+name = "mh-cli"
+description = "mini.harness: a small coding agent for the terminal"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[[bin]]
+name = "mh"
+path = "src/main.rs"
+
+[dependencies]
+clap.workspace = true

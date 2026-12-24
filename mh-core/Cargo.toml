@@ -1,0 +1,10 @@
+[package]
+name = "mh-core"
+description = "Agent core of the mini.harness coding agent"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[dependencies]
+mh-tools.workspace = true
