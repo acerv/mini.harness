@@ -18,6 +18,7 @@ use ratatui::layout::{Constraint, Layout, Margin, Position, Rect};
 use ratatui::style::Color;
 
 use crate::footer::{self, Activity, Footer, SPINNER};
+use crate::markdown;
 use crate::model::{Block, Conversation, Node, Status, Step, blocks};
 use crate::text::slice_cols;
 use crate::theme;
@@ -120,6 +121,7 @@ pub struct App {
     input_area: Rect,
     rows: Vec<Row>,
     tree_rows: Vec<TreeRow>,
+    markdown: markdown::Cache,
 }
 
 impl App {
@@ -153,6 +155,7 @@ impl App {
             input_area: Rect::default(),
             rows: Vec::new(),
             tree_rows: Vec::new(),
+            markdown: markdown::Cache::default(),
         }
     }
 
@@ -319,7 +322,13 @@ impl App {
         (self.left, self.tree) = (left, tree);
 
         let spinner = SPINNER[spinner_frame];
-        self.rows = transcript::rows(&self.conversation, &self.expanded, left.width, spinner);
+        self.rows = transcript::rows(
+            &self.conversation,
+            &self.expanded,
+            &mut self.markdown,
+            left.width,
+            spinner,
+        );
         self.tree_rows = tree::rows(&self.conversation.turns, &self.folded, tree.width, spinner);
         self.settle_scroll();
 

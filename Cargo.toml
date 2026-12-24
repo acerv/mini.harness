@@ -43,5 +43,6 @@ similar = "3"
 tempfile = "3"
 toml = { version = "1", default-features = false, features = ["display", "parse", "serde", "std"] }
 tokio = "1"
+tui-markdown = { version = "0.3", default-features = false }
 unicode-width = "0.2"
 uuid = { version = "1", features = ["v4"] }

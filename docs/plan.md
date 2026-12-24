@@ -69,8 +69,8 @@ variables replace `HARNESS_*`.
 
 ## What waits for the TUI
 
-- Slash commands, `/undo`, themes, Markdown, `--notify`, the session
-  picker (`--resume` without an ID).
+- Slash commands, `/undo`, themes, `--notify`, the session picker
+  (`--resume` without an ID).
 - `ask_user` and `ask` permissions: `mh-core` keeps them, but with one
   prompt there is nobody to ask, so these tools are not offered.
 - Background `bash` commands: `mh-tools` has them, but `mh` exits after

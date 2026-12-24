@@ -6,6 +6,7 @@
 
 pub mod app;
 mod footer;
+pub mod markdown;
 pub mod model;
 mod terminal;
 pub mod text;

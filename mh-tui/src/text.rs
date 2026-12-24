@@ -5,6 +5,7 @@
 
 use std::borrow::Cow;
 
+use ratatui::text::Span;
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
 fn char_width(ch: char) -> usize {
@@ -39,6 +40,35 @@ pub fn wrap(text: &str, width: usize) -> Vec<&str> {
     }
     rows.push(&text[start..]);
     rows
+}
+
+/// `spans` cut into rows as [`wrap`] cuts their text, each piece keeping
+/// the style of its span.
+pub fn wrap_spans(spans: &[Span], width: usize) -> Vec<Vec<Span<'static>>> {
+    let text: String = spans.iter().map(|s| s.content.as_ref()).collect();
+    wrap(&text, width)
+        .into_iter()
+        .map(|row| {
+            let start = row.as_ptr().addr() - text.as_ptr().addr();
+            slice_spans(spans, start, start + row.len())
+        })
+        .collect()
+}
+
+/// The pieces of `spans` between the bytes `from` and `to` of their text.
+pub fn slice_spans(spans: &[Span], from: usize, to: usize) -> Vec<Span<'static>> {
+    let mut pieces = Vec::new();
+    let mut at = 0;
+    for span in spans {
+        let end = at + span.content.len();
+        let (start, stop) = (from.max(at), to.min(end));
+        if start < stop {
+            let piece = span.content[start - at..stop - at].to_owned();
+            pieces.push(Span::styled(piece, span.style));
+        }
+        at = end;
+    }
+    pieces
 }
 
 /// `text` in at most `width` columns, ending with `…` when cut.
@@ -84,7 +114,8 @@ pub fn slice_cols(text: &str, from: usize, to: usize) -> &str {
 /// Columns between the tab stops of tool output.
 pub const TAB_WIDTH: usize = 4;
 
-/// `text` with its tabs turned into spaces, as the terminal drops them.
+/// `text` with its tabs turned into spaces, as the terminal drops them;
+/// the stops start again on each line.
 pub fn expand_tabs(text: &str) -> Cow<'_, str> {
     if !text.contains('\t') {
         return Cow::Borrowed(text);
@@ -96,6 +127,9 @@ pub fn expand_tabs(text: &str) -> Cow<'_, str> {
             let spaces = TAB_WIDTH - col % TAB_WIDTH;
             out.extend(std::iter::repeat_n(' ', spaces));
             col += spaces;
+        } else if ch == '\n' {
+            out.push(ch);
+            col = 0;
         } else {
             out.push(ch);
             col += char_width(ch);

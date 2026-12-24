@@ -5,6 +5,7 @@
 
 use std::collections::HashSet;
 
+use mh_tui::markdown::Cache;
 use mh_tui::model::{Block, Conversation, Node};
 use mh_tui::transcript::{self, CROP_LINES, Row};
 use mh_tui::tree;
@@ -53,7 +54,7 @@ fn rows_of(rows: &[Row], block: Block) -> Vec<String> {
 }
 
 fn rows(c: &Conversation, expanded: &HashSet<Block>) -> Vec<Row> {
-    transcript::rows(c, expanded, WIDTH, "*")
+    transcript::rows(c, expanded, &mut Cache::default(), WIDTH, "*")
 }
 
 #[test]
@@ -97,6 +98,19 @@ fn wrapped_output_stays_in_its_block() {
 }
 
 #[test]
+fn text_is_markdown_wrapped_under_its_list_marker() {
+    let mut c = Conversation::default();
+    c.start("explain");
+    let item = "word ".repeat(20);
+    c.apply(Update::Text(format!("**Done**:\n\n- {item}")));
+    let rows: Vec<String> = rows(&c, &HashSet::new()).iter().map(Row::text).collect();
+    assert!(rows.contains(&"Done:".to_owned()));
+    let at = rows.iter().position(|r| r.starts_with("- word")).unwrap();
+    assert!(rows[at + 1].starts_with("  word"));
+    assert!(rows.iter().all(|r| r.width() <= usize::from(WIDTH)));
+}
+
+#[test]
 fn groups_expand_into_their_calls() {
     let long: Vec<String> = (0..=CROP_LINES).map(|i| i.to_string()).collect();
     let c = with_calls(&[
@@ -126,7 +140,7 @@ fn running_calls_show_their_last_lines() {
     });
     let output: String = (0..CROP_LINES + 3).map(|i| format!("out {i}\n")).collect();
     c.apply(Update::ToolOutput(output + "partial"));
-    let rows = transcript::rows(&c, &HashSet::new(), WIDTH, "⠋");
+    let rows = transcript::rows(&c, &HashSet::new(), &mut Cache::default(), WIDTH, "⠋");
     let text: Vec<String> = rows.iter().map(Row::text).collect();
     assert!(text.contains(&"⠋ bash make".to_owned()));
     assert!(text.iter().any(|t| t.ends_with("partial")));

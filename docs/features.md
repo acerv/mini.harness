@@ -5,8 +5,8 @@
 `mh` with no prompt, in a terminal, opens the terminal UI in full
 screen. `--continue`, `--resume ID` and `--fork` open it on a session.
 
-- On the left, the conversation: the text of the model, its thoughts and
-  its tool calls, with their results cropped to 15 lines. Consecutive
+- On the left, the conversation: the text of the model in Markdown, its
+  thoughts and its tool calls, with their results cropped to 15 lines. Consecutive
   reads and searches show as one group. A click on a cropped result, a
   group or a thought shows it whole; Ctrl-O shows or crops them all.
 - On the right, a tree of the turns and their tool calls. A click on a
@@ -282,8 +282,7 @@ warning on every run.
 These come with the terminal UI; `mh-core` already has what they need:
 
 - A session picker for `--resume` without an ID.
-- Markdown, a multi-line editor, input history, slash commands and
-  `/undo`.
+- A multi-line editor, input history, slash commands and `/undo`.
 - `ask_user`, and the `ask` permission.
 - Background commands of `bash`, such as a dev server kept running across
   prompts. `mh` exits after one prompt, which would stop them.

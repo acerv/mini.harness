@@ -10,8 +10,9 @@ use std::time::Duration;
 use ratatui::style::Style;
 use ratatui::text::{Line, Span};
 
+use crate::markdown::{self, Hanging};
 use crate::model::{Block, Conversation, Node, Output, Status, Step, Tool};
-use crate::text::wrap;
+use crate::text::{expand_tabs, wrap_spans};
 use crate::theme;
 
 /// Lines of a result shown until it is expanded.
@@ -46,10 +47,12 @@ impl Row {
 }
 
 /// The rows of `conversation` in `width` columns, with the blocks in
-/// `expanded` whole, and `spinner` as the mark of what runs.
+/// `expanded` whole, its texts rendered through `markdown`, and `spinner`
+/// as the mark of what runs.
 pub fn rows(
     conversation: &Conversation,
     expanded: &HashSet<Block>,
+    markdown: &mut markdown::Cache,
     width: u16,
     spinner: &str,
 ) -> Vec<Row> {
@@ -57,6 +60,7 @@ pub fn rows(
         rows: Vec::new(),
         width: usize::from(width),
         expanded,
+        markdown,
         spinner,
     };
     for text in &conversation.intro {
@@ -85,6 +89,7 @@ struct Rows<'a> {
     rows: Vec<Row>,
     width: usize,
     expanded: &'a HashSet<Block>,
+    markdown: &'a mut markdown::Cache,
     spinner: &'a str,
 }
 
@@ -108,13 +113,28 @@ impl Rows<'_> {
         block: Option<Block>,
     ) {
         let indent: usize = prefix.iter().map(Span::width).sum();
-        let mut prefix = Some(prefix);
-        for row in wrap(text, self.width.saturating_sub(indent)) {
-            let mut spans = prefix
-                .take()
-                .unwrap_or_else(|| vec![Span::raw(" ".repeat(indent))]);
-            spans.push(Span::styled(row.to_owned(), style));
-            self.push(Line::from(spans).style(line_style), block);
+        let line = Hanging {
+            prefix,
+            hang: " ".repeat(indent),
+            body: vec![Span::styled(expand_tabs(text).into_owned(), style)],
+            style: line_style,
+        };
+        self.hanging(&line, block);
+    }
+
+    /// The body of `line` after its prefix, in as many rows as it takes:
+    /// the rows after the first start with its hang.
+    fn hanging(&mut self, line: &Hanging, block: Option<Block>) {
+        let indent: usize = line.prefix.iter().map(Span::width).sum();
+        let rows = wrap_spans(&line.body, self.width.saturating_sub(indent));
+        for (i, row) in rows.into_iter().enumerate() {
+            let mut spans = if i == 0 {
+                line.prefix.clone()
+            } else {
+                vec![Span::raw(line.hang.clone())]
+            };
+            spans.extend(row);
+            self.push(Line::from(spans).style(line.style), block);
         }
     }
 
@@ -142,8 +162,11 @@ impl Rows<'_> {
         match step {
             Step::Thought { text, elapsed } => self.thought(text, *elapsed, block),
             Step::Text(text) => {
-                for line in text.trim_end().split('\n') {
-                    self.wrapped(Vec::new(), line, Style::new(), Style::new(), None);
+                let lines = self
+                    .markdown
+                    .render(block.turn, block.step, text, self.width);
+                for line in lines.iter() {
+                    self.hanging(line, None);
                 }
             }
             Step::Notice(text) => self.notice(text),

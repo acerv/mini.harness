@@ -55,4 +55,22 @@ fn expand_tabs_goes_to_the_next_stop() {
     assert_eq!(expand_tabs("a\tb"), "a   b");
     assert_eq!(expand_tabs("abcd\tb"), "abcd    b");
     assert_eq!(expand_tabs("plain"), "plain");
+    assert_eq!(expand_tabs("abc\n\tb"), "abc\n    b");
+}
+
+#[test]
+fn wrap_spans_keeps_the_styles() {
+    use mh_tui::text::wrap_spans;
+    use ratatui::style::Style;
+    use ratatui::text::Span;
+    let bold = Style::new().bold();
+    let spans = [Span::raw("one "), Span::styled("two three", bold)];
+    let rows = wrap_spans(&spans, 8);
+    assert_eq!(
+        rows,
+        [
+            vec![Span::raw("one "), Span::styled("two", bold)],
+            vec![Span::styled("three", bold)],
+        ]
+    );
 }
