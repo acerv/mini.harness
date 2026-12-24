@@ -19,5 +19,6 @@
 - follow the steps of `docs/plan.md`; there is no TUI yet
 - keep `README.md` and `docs/` in step with the code: options, config
   keys and behavior
+- commit with a Signed-off-by (`git commit -s`)
 - check with `cargo fmt --all --check`,
   `cargo clippy --workspace --all-targets` and `cargo test --workspace`
