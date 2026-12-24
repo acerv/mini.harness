@@ -1493,7 +1493,6 @@ dependencies = [
  "rustix",
  "serde",
  "serde_json",
- "tempfile",
  "tokio",
  "toml",
 ]
@@ -1548,6 +1547,17 @@ dependencies = [
  "similar",
  "tempfile",
  "tokio",
+]
+
+[[package]]
+name = "mh-tui"
+version = "0.1.0"
+dependencies = [
+ "mh-cli",
+ "mh-core",
+ "rustix",
+ "serde_json",
+ "tempfile",
 ]
 
 [[package]]

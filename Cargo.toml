@@ -4,6 +4,7 @@ members = [
     "mh-cli",
     "mh-core",
     "mh-mock",
+    "mh-tui",
     "mh-tools",
 ]
 
@@ -14,6 +15,7 @@ license = "GPL-3.0-or-later"
 authors = ["Andrea Cervesato <andrea.cervesato@linux.dev>"]
 
 [workspace.dependencies]
+mh-cli = { path = "mh-cli" }
 mh-core = { path = "mh-core" }
 mh-tools = { path = "mh-tools" }
 

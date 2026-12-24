@@ -21,13 +21,15 @@ later, as `mh-tui`. Until then `mh` runs one prompt and exits.
 | ---------- | ------------------------------- | ----------------------------------------------------------------------------------------- |
 | `mh-tools` | `harness-exec`, without sandbox | `read`, `write`, `edit`, `ls`, `find`, `grep`, `bash`, `todo`, diff, seen files, dispatch |
 | `mh-core`  | `harness-core`                  | Agent loop, retry, auth, OAuth, models, prompt, sessions, skills, commands, host tools    |
-| `mh-cli`   | the print mode of `harness-tui` | A library and the `mh` binary: options, config, one prompt                                |
+| `mh-cli`   | the print mode of `harness-tui` | The front end: options, config, one prompt                                                |
+| `mh-tui`   | `harness-tui`                   | The `mh` binary and the terminal UI                                                       |
 | `mh-mock`  | new                             | `mh-mock`, the layout of the UI on a made-up session, to try it before `mh-tui`           |
 
-`mh-tui` will depend on `mh-core` and `mh-cli`, and add the UI, the
-interactive chat, `/undo`, `/diff` and the session picker. `mh-cli` is a
-library too, so that `mh-tui` can reuse its session saving, statistics,
-signal handling and the protection of the API keys.
+`mh-tui` depends on `mh-core` and `mh-cli`, holds the `mh` binary, and
+adds the UI, the interactive chat, `/undo` and the session picker.
+`mh-cli` is a library, so that `mh-tui` can reuse its command line,
+session saving, statistics, signal handling and the protection of the
+API keys.
 
 Files live in `~/.mh`: `config.toml`, `auth.toml`, `oauth.toml`,
 `AGENTS.md`, `skills/`, `commands/`, `sessions/`. `MH_*` environment
@@ -67,7 +69,7 @@ variables replace `HARNESS_*`.
 
 ## What waits for the TUI
 
-- Interactive chat, line mode, slash commands, `/undo`, `/diff`, themes,
+- Interactive chat, slash commands, `/undo`, themes,
   Markdown, `--notify`, the session picker (`--resume` without an ID).
 - `ask_user` and `ask` permissions: `mh-core` keeps them, but with one
   prompt there is nobody to ask, so these tools are not offered.

@@ -22,7 +22,7 @@ its layout on a made-up session with `cargo run -p mh-mock`. See the
 `mh` needs Linux and a recent stable Rust toolchain.
 
 ```sh
-cargo install --path mh-cli
+cargo install --path mh-tui
 export DEEPSEEK_API_KEY="sk-..."
 ```
 

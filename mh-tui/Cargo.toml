@@ -1,0 +1,20 @@
+[package]
+name = "mh-tui"
+description = "mini.harness: a small coding agent for the terminal"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[[bin]]
+name = "mh"
+path = "src/main.rs"
+
+[dependencies]
+mh-cli.workspace = true
+mh-core.workspace = true
+
+[dev-dependencies]
+rustix = { workspace = true, features = ["process"] }
+serde_json.workspace = true
+tempfile.workspace = true

@@ -1,12 +1,13 @@
 # Architecture
 
-The repository is a Cargo workspace with four crates:
+The repository is a Cargo workspace with five crates:
 
 | Crate      | Responsibility                                                                                                 |
 | ---------- | -------------------------------------------------------------------------------------------------------------- |
 | `mh-tools` | The tools: `read`, `write`, `edit`, `ls`, `find`, `grep`, `bash`, `todo`, and their dispatch                   |
 | `mh-core`  | Agent loop, retry, auth, OAuth, models, prompt, sessions, compaction, permissions, skills, commands, web tools |
-| `mh-cli`   | A library and the `mh` binary: options, config, one prompt                                                     |
+| `mh-cli`   | The front end: options, config, one prompt, session saving                                                     |
+| `mh-tui`   | The `mh` binary and the terminal UI                                                                            |
 | `mh-mock`  | `mh-mock`: a mock of the terminal UI on made-up data, with no tie to the other crates                          |
 
 `mh-tools` knows nothing of models: `definitions` describes the tools,
@@ -31,9 +32,13 @@ the answer joins the conversation that is saved. Up to 4 read-only
 subagents run at the same time; the others run alone, so two subagents
 never change the project together.
 
-`mh-cli` is a library too, so that the terminal UI can reuse its session
+`mh-cli` is a library, so that the terminal UI can reuse its session
 saving, statistics, signal handling and the protection of the API keys.
-The session files themselves are written by `mh-core`.
+Its `main` reads the command line and runs one prompt, or hands the
+agent to the function `mh-tui` gives it when there is no prompt and a
+terminal on both ends: `mh-tui` holds the `mh` binary, and `mh-cli`
+does not know about the UI. The session files themselves are written by
+`mh-core`.
 
 ## Design choices
 

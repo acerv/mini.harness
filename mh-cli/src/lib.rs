@@ -1,22 +1,26 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Andrea Cervesato <andrea.cervesato@linux.dev>
 
-//! What the `mh` front end is made of: saving sessions, adding up what a
-//! prompt did, stopping on a signal, and keeping API keys away from
-//! commands.
+//! What the `mh` front end is made of: its command line and config file,
+//! running one prompt, saving sessions, adding up what a prompt did,
+//! stopping on a signal, and keeping API keys away from commands. The
+//! `mh` binary and the terminal UI are in `mh-tui`.
 //!
 //! Only Linux is supported.
 
 #[cfg(not(target_os = "linux"))]
 compile_error!("mh-cli only supports Linux");
 
+pub mod config;
 mod protect;
+mod run;
 mod session;
 mod signals;
 mod stats;
 mod text;
 
 pub use protect::{command_env, protect_self};
+pub use run::{Interactive, Setup, main};
 pub use session::{PromptSaver, Session};
 pub use signals::Signals;
 pub use stats::PromptStats;

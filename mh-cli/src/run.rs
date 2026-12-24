@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Andrea Cervesato <andrea.cervesato@linux.dev>
 
-//! `mh`, a small coding agent for the terminal: it runs one prompt, with
-//! standard input appended, then exits.
+//! What `mh` does from its command line: it runs one prompt, with standard
+//! input appended, then exits; with neither, in a terminal, it hands the
+//! agent to the terminal UI.
 //!
 //! ```sh
 //! mh "fix the typo in README.md"
@@ -15,21 +16,19 @@
 //! (see `config.rs`). The tools run in this process, as the user; their
 //! commands get none of its API keys.
 
-mod config;
-
-use config::{Config, GenericConfig};
+use crate::config::{self, Config, GenericConfig};
 
 use std::io::{self, IsTerminal, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::Arc;
 
-use clap::Parser;
-use genai::chat::ChatMessage;
-use mh_cli::{
+use crate::{
     PromptSaver, PromptStats, Session, Signals, TRUNCATED_NOTICE, command_env, out, outln,
     printable, protect_self, pruned_notice, retry_notice, summary,
 };
+use clap::Parser;
+use genai::chat::ChatMessage;
 use mh_core::oauth::{OAuthProvider, OAuthStore};
 use mh_core::tools::{Engine, OutputFiles, Searcher, ToolContext, WebClient};
 use mh_core::{
@@ -49,7 +48,7 @@ const MAX_SCHEMA_BYTES: u64 = 256 << 10;
 /// input appended, then exits.
 #[derive(Parser)]
 #[command(version)]
-pub struct Args {
+struct Args {
     /// Model to use; its name picks the provider [default: deepseek-chat]
     #[arg(long, env = "MH_MODEL")]
     model: Option<String>,
@@ -109,8 +108,16 @@ pub struct Args {
     prompt: Vec<String>,
 }
 
-fn main() -> ExitCode {
-    match launch(Args::parse()) {
+/// What the terminal UI does with a run: it gets the agent on its
+/// session, and the signals that stop it.
+pub trait Interactive: AsyncFnOnce(Setup, Signals) -> Result<ExitCode, Error> {}
+
+impl<F: AsyncFnOnce(Setup, Signals) -> Result<ExitCode, Error>> Interactive for F {}
+
+/// Run `mh` from its command line, handing the agent to `tui` when there
+/// is no prompt to run alone.
+pub fn main(tui: impl Interactive) -> ExitCode {
+    match launch(Args::parse(), tui) {
         Ok(code) => code,
         Err(err) => {
             eprintln!("error: {}", printable(&err.to_string()));
@@ -119,7 +126,7 @@ fn main() -> ExitCode {
     }
 }
 
-fn launch(args: Args) -> Result<ExitCode, Error> {
+fn launch(args: Args, tui: impl Interactive) -> Result<ExitCode, Error> {
     // Before any key or token is read.
     protect_self()?;
     if args.install_skills {
@@ -134,7 +141,7 @@ fn launch(args: Args) -> Result<ExitCode, Error> {
         runtime.block_on(logout(provider))?;
     } else {
         let config = load_config(&args)?;
-        return run_until_signal(runtime, args, config);
+        return run_until_signal(runtime, args, config, tui);
     }
     Ok(ExitCode::SUCCESS)
 }
@@ -218,12 +225,17 @@ fn load_config(args: &Args) -> Result<Config, Error> {
 }
 
 /// [`run`] on `runtime`, leaving with `128 + signal` when a signal stopped it.
-fn run_until_signal(runtime: Runtime, args: Args, config: Config) -> Result<ExitCode, Error> {
+fn run_until_signal(
+    runtime: Runtime,
+    args: Args,
+    config: Config,
+    tui: impl Interactive,
+) -> Result<ExitCode, Error> {
     let signals = {
         let _runtime = runtime.enter();
         Signals::listen()?
     };
-    let res = runtime.block_on(run(args, config, signals.clone()));
+    let res = runtime.block_on(run(args, config, signals.clone(), tui));
     let Some(signal) = signals.received() else {
         return res;
     };
@@ -235,53 +247,44 @@ fn run_until_signal(runtime: Runtime, args: Args, config: Config) -> Result<Exit
     Ok(ExitCode::from(128 + signal as u8))
 }
 
-async fn run(args: Args, config: Config, mut signals: Signals) -> Result<ExitCode, Error> {
+/// What a run starts with.
+pub struct Setup {
+    /// The agent, on the history of the session.
+    pub agent: Agent,
+    /// Where the prompts are saved, unless `--no-session`.
+    pub session: Option<Session>,
+    /// The custom commands of the user.
+    pub commands: Vec<Command>,
+    /// What the user should know before the first prompt.
+    pub warnings: Vec<String>,
+}
+
+async fn run(
+    args: Args,
+    config: Config,
+    mut signals: Signals,
+    tui: impl Interactive,
+) -> Result<ExitCode, Error> {
     let cwd = std::env::current_dir()?;
+    if interactive(&args) {
+        return tui(setup(&args, &config, &cwd)?, signals).await;
+    }
     let schema = args.output_schema.as_deref().map(read_schema).transpose()?;
     // Standard input may never end: a signal stops the wait.
     let prompt = tokio::select! {
         prompt = read_prompt(&args) => prompt?,
         signal = signals.recv() => return Err(format!("stopped by signal {signal}").into()),
     };
-    let mut auth = match config::auth_path() {
-        Some(path) => AuthConfig::load(&path)?,
-        None => AuthConfig::default(),
-    };
-    if let Some(path) = config::oauth_path() {
-        auth = auth.with_oauth(Arc::new(OAuthStore::load(path)?));
-    }
-    let client = auth.client()?;
-    let oauth = auth.oauth_logins();
-    drop(auth);
-    let agents = mh_core::find_agents_files(&cwd, config::agents_path().as_deref());
-    let mut skills = find_skills();
-    let commands = config::commands_dir()
-        .map(|dir| mh_core::find_commands(&dir))
-        .unwrap_or_default();
-    skills
-        .warnings
-        .extend(clash_warnings(&commands.commands, &skills.skills));
-    let system = mh_core::system_prompt(&cwd, &agents, &skills.skills);
-    let Opened {
-        model,
-        thinking,
-        history,
+    let Setup {
+        mut agent,
         mut session,
-    } = open_session(&args, &cwd, &config.generic)?;
-
-    let agent = Agent::with_client(client, &model)
-        .with_oauth(oauth)
-        .with_thinking(thinking)
-        .with_system(system)
-        .with_history(history)
-        .with_tool_context(tool_context(&config.generic.pass_env))
-        .with_skills(skills.skills);
-    let mut agent = with_settings(agent, &config)?;
-
-    for warning in skills.warnings.iter().chain(&commands.warnings) {
+        commands,
+        warnings,
+    } = setup(&args, &config, &cwd)?;
+    for warning in &warnings {
         eprintln!("warning: {}", printable(warning));
     }
-    let text = mh_core::expand_command(&commands.commands, &prompt).unwrap_or(prompt);
+    let text = mh_core::expand_command(&commands, &prompt).unwrap_or(prompt);
     let mut prompts = Prompts {
         session: session.as_mut(),
         signals,
@@ -302,6 +305,57 @@ async fn run(args: Args, config: Config, mut signals: Signals) -> Result<ExitCod
         }
     }
     Ok(ExitCode::SUCCESS)
+}
+
+/// Whether the run is for the terminal UI: no prompt, and a terminal on
+/// both ends.
+fn interactive(args: &Args) -> bool {
+    args.prompt.is_empty() && io::stdin().is_terminal() && io::stdout().is_terminal()
+}
+
+/// The agent `args` and `config` ask for in `cwd`, on its session.
+fn setup(args: &Args, config: &Config, cwd: &Path) -> Result<Setup, Error> {
+    let mut auth = match config::auth_path() {
+        Some(path) => AuthConfig::load(&path)?,
+        None => AuthConfig::default(),
+    };
+    if let Some(path) = config::oauth_path() {
+        auth = auth.with_oauth(Arc::new(OAuthStore::load(path)?));
+    }
+    let client = auth.client()?;
+    let oauth = auth.oauth_logins();
+    drop(auth);
+    let agents = mh_core::find_agents_files(cwd, config::agents_path().as_deref());
+    let mut skills = find_skills();
+    let commands = config::commands_dir()
+        .map(|dir| mh_core::find_commands(&dir))
+        .unwrap_or_default();
+    skills
+        .warnings
+        .extend(clash_warnings(&commands.commands, &skills.skills));
+    let system = mh_core::system_prompt(cwd, &agents, &skills.skills);
+    let Opened {
+        model,
+        thinking,
+        history,
+        session,
+    } = open_session(args, cwd, &config.generic)?;
+
+    let agent = Agent::with_client(client, &model)
+        .with_oauth(oauth)
+        .with_thinking(thinking)
+        .with_system(system)
+        .with_history(history)
+        .with_tool_context(tool_context(&config.generic.pass_env))
+        .with_skills(skills.skills);
+    let mut warnings = skills.warnings;
+    warnings.extend(commands.warnings);
+    Ok(Setup {
+        agent: with_settings(agent, config)?,
+        session,
+        commands: commands.commands,
+        warnings,
+    })
 }
 
 /// The prompt: the arguments, then what standard input holds unless it is
