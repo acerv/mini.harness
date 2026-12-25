@@ -319,3 +319,13 @@ fn the_plan_shows_what_is_left_of_it() {
     let done: Vec<Todo> = plan[..2].to_vec();
     assert!(text(&done, 20).is_empty());
 }
+
+#[test]
+fn the_scrollbar_tells_where_the_tree_is() {
+    assert_eq!(tree::scrollbar(10, 10, 0), None);
+    assert_eq!(tree::scrollbar(10, 0, 0), None);
+    assert_eq!(tree::scrollbar(40, 10, 0), Some(0..2));
+    assert_eq!(tree::scrollbar(40, 10, 15), Some(4..6));
+    assert_eq!(tree::scrollbar(40, 10, 30), Some(8..10));
+    assert_eq!(tree::scrollbar(1000, 10, 990), Some(9..10));
+}

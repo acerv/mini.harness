@@ -755,3 +755,52 @@ fn the_plan_stays_over_the_tree_and_the_keys_step_over_subagents() {
     screen.key(KeyCode::Up, KeyModifiers::NONE);
     assert_eq!(picked(&screen), [step(0)]);
 }
+
+#[test]
+fn the_tree_follows_the_new_calls_until_scrolled_up() {
+    let mut screen = Screen::new();
+    let call = |screen: &mut Screen, i: usize| {
+        screen.app.apply(Update::ToolCall {
+            id: format!("c{i}"),
+            name: "bash".to_owned(),
+            args: json!({ "command": format!("echo {i}") }),
+        });
+        screen.draw();
+    };
+    let tree = screen.app.tree();
+    let bar = |screen: &Screen| -> Vec<u16> {
+        let buffer = screen.terminal.backend().buffer();
+        (tree.top()..tree.bottom())
+            .filter(|&y| buffer[(tree.right(), y)].symbol() == "┃")
+            .collect()
+    };
+    let last_row = |screen: &Screen| {
+        let buffer = screen.terminal.backend().buffer();
+        let row = (tree.left()..tree.right()).map(|x| buffer[(x, tree.bottom() - 1)].symbol());
+        row.collect::<String>()
+    };
+    assert!(bar(&screen).is_empty());
+
+    screen.app.start_prompt("many calls");
+    for i in 0..60 {
+        call(&mut screen, i);
+    }
+    // At the end, with the thumb at the bottom.
+    assert!(last_row(&screen).contains("echo 59"), "{}", screen.screen());
+    let thumb = bar(&screen);
+    assert_eq!(thumb.last(), Some(&(tree.bottom() - 1)));
+    assert!(thumb.len() < usize::from(tree.height));
+
+    // Scrolled up, it stays as new calls come.
+    let inside = Position::new(tree.x + 4, tree.y + 4);
+    screen.mouse(MouseEventKind::ScrollUp, inside);
+    call(&mut screen, 60);
+    assert!(!last_row(&screen).contains("echo 60"));
+    assert!(bar(&screen).last() < Some(&(tree.bottom() - 1)));
+
+    // Down to the end, it follows again.
+    screen.mouse(MouseEventKind::ScrollDown, inside);
+    screen.mouse(MouseEventKind::ScrollDown, inside);
+    call(&mut screen, 61);
+    assert!(last_row(&screen).contains("echo 61"));
+}

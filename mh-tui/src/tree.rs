@@ -5,6 +5,7 @@
 //! it.
 
 use std::collections::HashSet;
+use std::ops::Range;
 
 use mh_cli::{printable, short_id};
 use ratatui::style::Style;
@@ -119,6 +120,17 @@ pub fn rows(
     }
     rows.extend(fork_row(turns.len()));
     rows
+}
+
+/// The rows of the thumb of a scrollbar `height` rows high, for `rows`
+/// rows scrolled by `scroll`; none when they all show.
+pub fn scrollbar(rows: usize, height: usize, scroll: usize) -> Option<Range<usize>> {
+    let max = rows
+        .checked_sub(height)
+        .filter(|&max| max > 0 && height > 0)?;
+    let len = (height * height / rows).max(1);
+    let top = (height - len) * scroll.min(max) / max;
+    Some(top..top + len)
 }
 
 /// The name of `tool` and what it works on, shortened: the file name of a

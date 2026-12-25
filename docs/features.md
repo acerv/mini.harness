@@ -12,8 +12,9 @@ screen. `--continue`, `--resume ID` and `--fork` open it on a session;
   of its subagent. A click on a cropped result, a
   group or a thought shows it whole; Ctrl-O shows or crops them all.
 - On the right, a tree of the turns and their tool calls, the calls of a
-  subagent under its `task`. A click on a node shows it at the top of the
-  conversation; a click on the fold mark of a turn hides its calls. The
+  subagent under its `task`. It follows the new calls, unless scrolled
+  up, with a scrollbar on its right when it does not fit. A click on a
+  node shows it at the top of the conversation; a click on the fold mark of a turn hides its calls. The
   plan of the last `todo` call stays at the top of the tree until all of
   it is done. In a forked session, a `⑂ fork of ID` row tells where the
   turns of the copy start.

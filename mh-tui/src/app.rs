@@ -127,6 +127,10 @@ pub struct App {
     follow: bool,
     pending: Option<Pending>,
     tree_scroll: usize,
+    /// Whether the tree stays at its end as it grows.
+    tree_follow: bool,
+    /// Whether the tree scrolls to the node picked at the next draw.
+    tree_reveal: bool,
     /// The node the tree keys move from.
     tree_pick: Node,
     /// The block the transcript keys move from.
@@ -170,6 +174,8 @@ impl App {
             follow: true,
             pending: None,
             tree_scroll: 0,
+            tree_follow: true,
+            tree_reveal: false,
             tree_pick: Node {
                 turn: 0,
                 step: None,
@@ -273,6 +279,7 @@ impl App {
     pub fn start_work(&mut self) {
         self.busy = Some(Instant::now());
         self.follow = true;
+        self.tree_follow = true;
     }
 
     /// The prompt that ran ended; `error` tells why when it failed.
@@ -553,20 +560,42 @@ impl App {
         }
     }
 
-    fn draw_tree(&mut self, frame: &mut Frame) {
-        let area = self.tree;
-        let height = usize::from(area.height);
+    fn max_tree_scroll(&self) -> usize {
+        (self.tree_rows.len()).saturating_sub(usize::from(self.tree.height))
+    }
+
+    /// Scroll the tree to the node picked with the keys, or to its end
+    /// when following.
+    fn settle_tree_scroll(&mut self) {
+        let height = usize::from(self.tree.height);
+        let max = self.max_tree_scroll();
         let pick = self.tree_row(self.tree_pick);
-        if let Some(pick) = pick.filter(|_| self.focus == Focus::Tree) {
+        if let Some(pick) = pick.filter(|_| std::mem::take(&mut self.tree_reveal)) {
             if pick < self.tree_scroll {
                 self.tree_scroll = pick;
             } else if pick >= self.tree_scroll + height {
                 self.tree_scroll = pick + 1 - height;
             }
+            self.tree_follow = self.tree_scroll >= max;
         }
-        self.tree_scroll = self
-            .tree_scroll
-            .min(self.tree_rows.len().saturating_sub(height));
+        if self.tree_follow {
+            self.tree_scroll = max;
+        }
+        self.tree_scroll = self.tree_scroll.min(max);
+    }
+
+    fn draw_tree(&mut self, frame: &mut Frame) {
+        self.settle_tree_scroll();
+        let area = self.tree;
+        let height = usize::from(area.height);
+        let bar = tree::scrollbar(self.tree_rows.len(), height, self.tree_scroll);
+        if let Some(thumb) = bar {
+            // In the margin right of the tree.
+            for y in thumb {
+                let cell = &mut frame.buffer_mut()[(area.right(), area.y + y as u16)];
+                cell.set_symbol("┃").set_style(theme::MUTED);
+            }
+        }
         let end = self.tree_rows.len().min(self.tree_scroll + height);
         for (y, row) in (area.top()..).zip(&self.tree_rows[self.tree_scroll..end]) {
             let mut line = row.line.clone();
@@ -647,7 +676,12 @@ impl App {
             KeyCode::Char('c') if ctrl => return Action::Quit,
             KeyCode::Char('d') if ctrl && self.input.is_empty() => return Action::Quit,
             KeyCode::Char('o') if ctrl => self.toggle_all(),
-            KeyCode::Tab => self.focus = self.focus.next(),
+            KeyCode::Tab => {
+                self.focus = self.focus.next();
+                if self.focus == Focus::Tree {
+                    self.pick_in_view();
+                }
+            }
             KeyCode::BackTab if self.busy.is_none() => self.plan = !self.plan,
             KeyCode::Esc if self.busy.is_some() => return Action::Cancel,
             // A question of the UI, not of the agent, which waits.
@@ -795,6 +829,19 @@ impl App {
         };
         if let Some(node) = next {
             self.tree_pick = node;
+            self.tree_reveal = true;
+        }
+    }
+
+    /// Pick the last node the tree shows, unless the one picked shows.
+    fn pick_in_view(&mut self) {
+        let height = usize::from(self.tree.height);
+        let end = self.tree_rows.len().min(self.tree_scroll + height);
+        let shown = &self.tree_rows[self.tree_scroll.min(end)..end];
+        if !shown.iter().any(|r| r.node == Some(self.tree_pick))
+            && let Some(node) = shown.iter().rev().find_map(|r| r.node)
+        {
+            self.tree_pick = node;
         }
     }
 
@@ -804,9 +851,12 @@ impl App {
             MouseEventKind::Moved => self.hover = self.block_at(pos),
             MouseEventKind::ScrollUp if self.tree.contains(pos) => {
                 self.tree_scroll = self.tree_scroll.saturating_sub(WHEEL_ROWS);
+                self.tree_follow = false;
             }
             MouseEventKind::ScrollDown if self.tree.contains(pos) => {
-                self.tree_scroll += WHEEL_ROWS;
+                let max = self.max_tree_scroll();
+                self.tree_scroll = (self.tree_scroll + WHEEL_ROWS).min(max);
+                self.tree_follow = self.tree_scroll == max;
             }
             MouseEventKind::ScrollUp => self.scroll_up(WHEEL_ROWS),
             MouseEventKind::ScrollDown => self.scroll_down(WHEEL_ROWS),
@@ -893,6 +943,7 @@ impl App {
             self.folded.insert(turn);
         }
         self.tree_pick = Node { turn, step: None };
+        self.tree_reveal = true;
     }
 
     /// Expand `block`, or crop it again.
