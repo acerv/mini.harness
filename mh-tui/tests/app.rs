@@ -935,3 +935,26 @@ fn status_tells_the_model_the_session_and_the_tokens() {
          tokens:  3K input · 9K cached (75% hit) · 250 output"
     );
 }
+
+#[test]
+fn the_conversation_has_a_scrollbar_too() {
+    let mut screen = Screen::new();
+    let left = screen.app.left();
+    let bar = |screen: &Screen| -> Vec<u16> {
+        let buffer = screen.terminal.backend().buffer();
+        (left.top()..left.bottom())
+            .filter(|&y| buffer[(left.right(), y)].symbol() == "┃")
+            .collect()
+    };
+    // At the end, then at the top.
+    assert!(screen.app.rows().len() > usize::from(left.height));
+    assert_eq!(bar(&screen).last(), Some(&(left.bottom() - 1)));
+    screen.top();
+    assert_eq!(bar(&screen).first(), Some(&left.top()));
+    assert!(bar(&screen).len() < usize::from(left.height));
+
+    // None when it all shows.
+    screen.app = App::new(Conversation::default(), status(), History::default());
+    screen.draw();
+    assert!(bar(&screen).is_empty());
+}

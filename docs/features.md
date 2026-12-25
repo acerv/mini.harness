@@ -10,7 +10,8 @@ screen. `--continue`, `--resume ID` and `--fork` open it on a session;
   thoughts and its tool calls, with their results cropped to 15 lines.
   Consecutive reads and searches show as one group. A `task` shows the
   last 5 calls of its subagent. A click on a cropped result, a group or
-  a thought shows it whole; Ctrl-O shows or crops them all.
+  a thought shows it whole; Ctrl-O shows or crops them all. A
+  scrollbar on its right tells where it is when it does not fit.
 - At start, the logo of `mh` tells the version, the provider of the
   model and where its credentials come from (a warning when there are
   none), the `AGENTS.md` files, custom commands and skills in use, and

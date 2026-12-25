@@ -4,6 +4,7 @@
 //! What the screen shows, and how it answers the mouse and the keys.
 
 use std::collections::HashSet;
+use std::ops::Range;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
@@ -608,6 +609,7 @@ impl App {
     fn draw_transcript(&self, frame: &mut Frame) {
         let area = self.left;
         let end = self.rows.len().min(self.scroll + usize::from(area.height));
+        draw_scrollbar(frame, area, self.rows.len(), self.scroll);
         if self.conversation.turns.is_empty() {
             // Under the notices, if any.
             let shown = (end - self.scroll) as u16;
@@ -701,14 +703,7 @@ impl App {
             let empty = Line::styled(tree::EMPTY, theme::MUTED);
             draw_centered(frame, area, vec![empty]);
         }
-        let bar = tree::scrollbar(self.tree_rows.len(), height, self.tree_scroll);
-        if let Some(thumb) = bar {
-            // In the margin right of the tree.
-            for y in thumb {
-                let cell = &mut frame.buffer_mut()[(area.right(), area.y + y as u16)];
-                cell.set_symbol("┃").set_style(theme::MUTED);
-            }
-        }
+        draw_scrollbar(frame, area, self.tree_rows.len(), self.tree_scroll);
         let end = self.tree_rows.len().min(self.tree_scroll + height);
         for (y, row) in (area.top()..).zip(&self.tree_rows[self.tree_scroll..end]) {
             let mut line = row.line.clone();
@@ -1127,5 +1122,28 @@ fn draw_centered(frame: &mut Frame, area: Rect, lines: Vec<Line<'_>>) {
     let top = area.y + (area.height - height) / 2;
     for (y, line) in (top..).zip(lines) {
         frame.render_widget(line, Rect::new(x, y, area.right() - x, 1));
+    }
+}
+
+/// The rows of the thumb of a scrollbar `height` rows high, for `rows`
+/// rows scrolled by `scroll`; none when they all show.
+pub fn scrollbar(rows: usize, height: usize, scroll: usize) -> Option<Range<usize>> {
+    let max = rows
+        .checked_sub(height)
+        .filter(|&max| max > 0 && height > 0)?;
+    let len = (height * height / rows).max(1);
+    let top = (height - len) * scroll.min(max) / max;
+    Some(top..top + len)
+}
+
+/// The scrollbar of a pane in `area` showing `rows` rows scrolled by
+/// `scroll`, in the margin right of it.
+fn draw_scrollbar(frame: &mut Frame, area: Rect, rows: usize, scroll: usize) {
+    let Some(thumb) = scrollbar(rows, usize::from(area.height), scroll) else {
+        return;
+    };
+    for y in thumb {
+        let cell = &mut frame.buffer_mut()[(area.right(), area.y + y as u16)];
+        cell.set_symbol("┃").set_style(theme::MUTED);
     }
 }

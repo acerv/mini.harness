@@ -6,6 +6,7 @@
 use std::collections::HashSet;
 
 use mh_core::tools::Todo;
+use mh_tui::app::scrollbar;
 use mh_tui::markdown::Cache;
 use mh_tui::model::{Block, Conversation, Node};
 use mh_tui::transcript::{self, CROP_LINES, Row};
@@ -321,13 +322,13 @@ fn the_plan_shows_what_is_left_of_it() {
 }
 
 #[test]
-fn the_scrollbar_tells_where_the_tree_is() {
-    assert_eq!(tree::scrollbar(10, 10, 0), None);
-    assert_eq!(tree::scrollbar(10, 0, 0), None);
-    assert_eq!(tree::scrollbar(40, 10, 0), Some(0..2));
-    assert_eq!(tree::scrollbar(40, 10, 15), Some(4..6));
-    assert_eq!(tree::scrollbar(40, 10, 30), Some(8..10));
-    assert_eq!(tree::scrollbar(1000, 10, 990), Some(9..10));
+fn the_scrollbar_tells_where_the_pane_is() {
+    assert_eq!(scrollbar(10, 10, 0), None);
+    assert_eq!(scrollbar(10, 0, 0), None);
+    assert_eq!(scrollbar(40, 10, 0), Some(0..2));
+    assert_eq!(scrollbar(40, 10, 15), Some(4..6));
+    assert_eq!(scrollbar(40, 10, 30), Some(8..10));
+    assert_eq!(scrollbar(1000, 10, 990), Some(9..10));
 }
 
 #[test]
