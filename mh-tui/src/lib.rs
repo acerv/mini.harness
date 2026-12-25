@@ -12,6 +12,7 @@ pub mod complete;
 mod footer;
 pub mod history;
 pub mod input;
+pub mod logo;
 pub mod markdown;
 pub mod model;
 pub mod picker;

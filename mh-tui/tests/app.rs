@@ -839,3 +839,23 @@ fn a_narrow_terminal_hides_the_tree() {
     screen.draw();
     assert!(screen.screen().contains("▾ 1 fix the warnings"));
 }
+
+#[test]
+fn an_empty_conversation_shows_the_logo() {
+    let mut screen = Screen::new();
+    screen.app = App::new(Conversation::default(), status(), History::default());
+    screen.app.notice("warning: x");
+    screen.draw();
+    let text = screen.screen();
+    assert!(
+        text.contains("█▀▀█") && text.contains("mini.harness"),
+        "{text}"
+    );
+    assert!(text.contains("History empty"));
+    assert!(text.lines().next().unwrap().contains("warning: x"));
+
+    screen.app.start_prompt("hello");
+    screen.draw();
+    let text = screen.screen();
+    assert!(!text.contains("mini.harness") && !text.contains("History empty"));
+}

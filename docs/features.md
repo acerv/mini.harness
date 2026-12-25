@@ -7,18 +7,20 @@ screen. `--continue`, `--resume ID` and `--fork` open it on a session;
 `--resume` without an ID lists the sessions of the folder to pick one.
 
 - On the left, the conversation: the text of the model in Markdown, its
-  thoughts and its tool calls, with their results cropped to 15 lines. Consecutive
-  reads and searches show as one group. A `task` shows the last 5 calls
-  of its subagent. A click on a cropped result, a
-  group or a thought shows it whole; Ctrl-O shows or crops them all.
+  thoughts and its tool calls, with their results cropped to 15 lines.
+  Consecutive reads and searches show as one group. A `task` shows the
+  last 5 calls of its subagent. A click on a cropped result, a group or
+  a thought shows it whole; Ctrl-O shows or crops them all. Until the
+  first prompt, the logo of `mh` shows there.
 - On the right, a tree of the turns and their tool calls, the calls of a
-  subagent under its `task`. It follows the new calls, unless scrolled
-  up, with a scrollbar on its right when it does not fit. A terminal
-  narrower than 90 columns hides it. A click on a
-  node shows it at the top of the conversation; a click on the fold mark of a turn hides its calls. The
-  plan of the last `todo` call stays at the top of the tree until all of
-  it is done. In a forked session, a `⑂ fork of ID` row tells where the
-  turns of the copy start.
+  subagent under its `task`, or `History empty` until the first prompt.
+  It follows the new calls, unless scrolled up, with a scrollbar on its
+  right when it does not fit. A terminal narrower than 90 columns hides
+  it. A click on a node shows it at the top of the conversation; a click
+  on the fold mark of a turn hides its calls. The plan of the last
+  `todo` call stays at the top of the tree until all of it is done. In a
+  forked session, a `⑂ fork of ID` row tells where the turns of the copy
+  start.
 - Under the conversation, the prompt and a status line: the model, its
   thinking effort and the context used.
 - Enter sends the prompt; Shift-Enter, Alt-Enter or Ctrl-J starts a new

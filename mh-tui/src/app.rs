@@ -15,6 +15,7 @@ use ratatui::crossterm::event::{
 };
 use ratatui::layout::{Constraint, Layout, Margin, Position, Rect};
 use ratatui::style::Color;
+use ratatui::text::Line;
 
 use crate::ask::Ask;
 use crate::clipboard;
@@ -22,6 +23,7 @@ use crate::complete::Completion;
 use crate::footer::{self, Activity, Footer, SPINNER};
 use crate::history::History;
 use crate::input::Input;
+use crate::logo;
 use crate::markdown;
 use crate::model::{Block, Conversation, Node, Status, Step, blocks};
 use crate::picker::{Outcome, Picker};
@@ -531,6 +533,16 @@ impl App {
     fn draw_transcript(&self, frame: &mut Frame) {
         let area = self.left;
         let end = self.rows.len().min(self.scroll + usize::from(area.height));
+        if self.conversation.turns.is_empty() {
+            // Under the notices, if any.
+            let shown = (end - self.scroll) as u16;
+            let below = Rect {
+                y: area.y + shown,
+                height: area.height - shown,
+                ..area
+            };
+            draw_centered(frame, below, logo::lines());
+        }
         for (y, row) in (area.top()..).zip(&self.rows[self.scroll..end]) {
             let mut line = row.line.clone();
             if let Some(bg) = row.block.and_then(|b| self.background(b)) {
@@ -610,6 +622,10 @@ impl App {
         self.settle_tree_scroll();
         let area = self.tree;
         let height = usize::from(area.height);
+        if self.tree_rows.is_empty() {
+            let empty = Line::styled(tree::EMPTY, theme::MUTED);
+            draw_centered(frame, area, vec![empty]);
+        }
         let bar = tree::scrollbar(self.tree_rows.len(), height, self.tree_scroll);
         if let Some(thumb) = bar {
             // In the margin right of the tree.
@@ -1021,5 +1037,25 @@ impl App {
             })
             .collect();
         lines.join("\n")
+    }
+}
+
+/// Draw `lines` in the middle of `area`, each centered, if they fit.
+fn draw_centered(frame: &mut Frame, area: Rect, lines: Vec<Line<'_>>) {
+    let height = lines.len() as u16;
+    let width = usize::from(area.width);
+    if height > area.height || lines.iter().any(|line| line.width() > width) {
+        return;
+    }
+    let top = area.y + (area.height - height) / 2;
+    for (y, line) in (top..).zip(lines) {
+        frame.render_widget(
+            line.centered(),
+            Rect {
+                y,
+                height: 1,
+                ..area
+            },
+        );
     }
 }

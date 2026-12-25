@@ -21,6 +21,9 @@ use crate::theme;
 /// Columns of the pane, its border included.
 pub const WIDTH: u16 = 33;
 
+/// What the pane shows before the first prompt.
+pub const EMPTY: &str = "History empty";
+
 /// Columns of the narrowest screen that shows the pane.
 pub const MIN_SCREEN_WIDTH: u16 = 90;
 
