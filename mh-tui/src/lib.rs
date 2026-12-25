@@ -5,6 +5,7 @@
 //! right, the prompt under the conversation.
 
 pub mod app;
+pub mod ask;
 mod footer;
 pub mod history;
 pub mod input;
@@ -22,6 +23,7 @@ use std::process::ExitCode;
 use std::time::Duration;
 
 use mh_cli::{PromptSaver, PromptStats, Session, Setup, Signals};
+use mh_core::tools::Question;
 use mh_core::{Agent, Command, Error};
 use ratatui::crossterm::event::Event;
 use tokio::sync::mpsc;
@@ -59,9 +61,12 @@ pub async fn run(setup: Setup, mut signals: Signals) -> Result<ExitCode, Error> 
         usage: session.as_ref().map(Session::usage).unwrap_or_default(),
     };
     let history = mh_cli::config::history_path().map_or_else(History::default, History::load);
+    let (asker, questions) = mpsc::unbounded_channel();
+    agent = agent.with_asker(asker);
     let mut ui = Ui {
         screen: Screen::new()?,
         events: Events::spawn(),
+        questions,
         app: App::new(conversation, status, history),
     };
     loop {
@@ -81,7 +86,7 @@ pub async fn run(setup: Setup, mut signals: Signals) -> Result<ExitCode, Error> 
                 prompt.run(&mut ui, &text).await?
             }
             Action::Quit => true,
-            Action::Cancel | Action::None => false,
+            Action::Answer(_) | Action::Cancel | Action::None => false,
         };
         if quit {
             return Ok(ExitCode::SUCCESS);
@@ -93,6 +98,8 @@ pub async fn run(setup: Setup, mut signals: Signals) -> Result<ExitCode, Error> 
 struct Ui {
     screen: Screen,
     events: Events,
+    /// The questions of the agent.
+    questions: mpsc::UnboundedReceiver<Question>,
     app: App,
 }
 
@@ -150,6 +157,7 @@ impl Prompt<'_> {
         let (tx, mut rx) = mpsc::unbounded_channel();
         let mut quit = false;
         let mut outcome = None;
+        let mut asked: Option<Question> = None;
         {
             let prompt = agent.prompt(expanded.as_deref().unwrap_or(text), |event| {
                 saver.on_event(&event);
@@ -178,9 +186,19 @@ impl Prompt<'_> {
                             steering.push(text.clone());
                             ui.app.queue(text);
                         }
+                        Action::Answer(answer) => {
+                            if let Some(question) = asked.take() {
+                                question.answer(answer);
+                            }
+                        }
                         Action::None => {}
                     },
                     Some(update) = rx.recv() => apply_all(update, &mut rx, &mut ui.app),
+                    // After the updates, so that its call shows first.
+                    Some(question) = ui.questions.recv() => {
+                        ui.app.ask(&question.text, &question.options);
+                        asked = Some(question);
+                    }
                     res = &mut prompt => {
                         outcome = Some(res);
                         break;
@@ -193,6 +211,8 @@ impl Prompt<'_> {
         while let Ok(update) = rx.try_recv() {
             ui.app.apply(update);
         }
+        // Those of a cancelled prompt stay unanswered.
+        while ui.questions.try_recv().is_ok() {}
         if let Err(err) = saver.finish(agent.history(), stats.usage, stats.context) {
             ui.app
                 .notice(&format!("warning: could not save session: {err}"));

@@ -17,6 +17,7 @@ use ratatui::crossterm::event::{
 use ratatui::layout::{Constraint, Layout, Margin, Position, Rect};
 use ratatui::style::Color;
 
+use crate::ask::Ask;
 use crate::footer::{self, Activity, Footer, SPINNER};
 use crate::history::History;
 use crate::input::Input;
@@ -39,6 +40,8 @@ pub enum Action {
     None,
     /// Send this message.
     Submit(String),
+    /// Answer the question of the agent with this.
+    Answer(String),
     /// Stop the prompt that runs.
     Cancel,
     Quit,
@@ -97,6 +100,8 @@ pub struct App {
     focus: Focus,
     input: Input,
     history: History,
+    /// The question of the agent waiting for an answer.
+    ask: Option<Ask>,
     /// Messages sent while the agent works, until they join.
     queued: Vec<String>,
     /// When the prompt that runs started.
@@ -138,6 +143,7 @@ impl App {
             focus: Focus::Prompt,
             input: Input::default(),
             history,
+            ask: None,
             queued: Vec::new(),
             busy: None,
             scroll: 0,
@@ -223,10 +229,18 @@ impl App {
     /// The prompt that ran ended; `error` tells why when it failed.
     pub fn end_prompt(&mut self, error: Option<&str>) {
         self.conversation.interrupt();
+        self.ask = None;
         if let Some(error) = error {
             self.conversation.notice(&format!("error: {error}"));
         }
         self.busy = None;
+    }
+
+    /// The agent asks `text`, suggesting the answers `options`.
+    pub fn ask(&mut self, text: &str, options: &[String]) {
+        self.ask = Some(Ask::new(text, options));
+        self.focus = Focus::Prompt;
+        self.follow = true;
     }
 
     /// `text` waits for the agent, which takes it in its next turn.
@@ -302,6 +316,7 @@ impl App {
         let spinner_frame = self.spinner_frame();
         let footer = Footer {
             input: &self.input,
+            ask: self.ask.as_ref(),
             activity: self.activity(),
             queued: &self.queued,
             frame: spinner_frame,
@@ -472,7 +487,10 @@ impl App {
             }
             Event::Paste(text) => {
                 if self.focus == Focus::Prompt {
-                    self.input.paste(&text);
+                    match &mut self.ask {
+                        Some(ask) => ask.answer.paste(&text),
+                        None => self.input.paste(&text),
+                    };
                 }
                 Action::None
             }
@@ -509,6 +527,13 @@ impl App {
 
     /// Edit the prompt with `key`, or send it on Enter.
     fn prompt_key(&mut self, key: KeyEvent) -> Action {
+        if let Some(ask) = &mut self.ask {
+            let Some(answer) = ask.key(key) else {
+                return Action::None;
+            };
+            self.ask = None;
+            return Action::Answer(answer);
+        }
         if key.code != KeyCode::Enter || !key.modifiers.is_empty() {
             self.input.handle_key(key, self.history.entries());
             return Action::None;

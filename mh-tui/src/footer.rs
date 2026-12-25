@@ -11,9 +11,10 @@ use std::time::Duration;
 use mh_core::Thinking;
 use ratatui::Frame;
 use ratatui::layout::{Constraint, Layout, Position, Rect};
-use ratatui::text::{Line, Span};
+use ratatui::text::{Line, Span, Text};
 use unicode_width::UnicodeWidthStr;
 
+use crate::ask::Ask;
 use crate::input::Input;
 use crate::text::truncate;
 use crate::theme;
@@ -58,6 +59,8 @@ pub struct Activity {
 #[derive(Debug)]
 pub struct Footer<'a> {
     pub input: &'a Input,
+    /// The question waiting for an answer, which takes the prompt.
+    pub ask: Option<&'a Ask>,
     pub activity: Option<Activity>,
     /// Messages sent while the agent works, waiting for it.
     pub queued: &'a [String],
@@ -79,25 +82,50 @@ impl Footer<'_> {
     /// activity.
     pub fn height(&self, width: u16) -> u16 {
         let activity = if self.activity.is_some() { 3 } else { 0 };
-        FIXED_ROWS + activity + (self.queued_rows() + self.editor_rows(width)) as u16
+        FIXED_ROWS + activity + (self.panel(width).len() + self.editor_rows(width)) as u16
     }
 
     fn editor_rows(&self, width: u16) -> usize {
-        let rows = self.input.layout(editor_width(width)).rows.len();
+        let rows = self.editor().0.layout(editor_width(width)).rows.len();
         rows.clamp(1, MAX_EDITOR_ROWS)
     }
 
-    fn queued_rows(&self) -> usize {
-        self.queued.len().min(MAX_QUEUED_ROWS)
+    /// What the prompt edits, and what it shows while empty.
+    fn editor(&self) -> (&Input, &'static str) {
+        match self.ask {
+            Some(ask) => (&ask.answer, ask.hint()),
+            None if self.activity.is_some() => (self.input, BUSY_HINT),
+            None => (self.input, HINT),
+        }
+    }
+
+    /// The lines over the prompt: the messages waiting for the agent, then
+    /// its question.
+    fn panel(&self, width: u16) -> Vec<Line<'static>> {
+        let width = usize::from(width);
+        let mut lines: Vec<Line> = self
+            .queued
+            .iter()
+            .take(MAX_QUEUED_ROWS)
+            .map(|text| {
+                let text = truncate(text.lines().next().unwrap_or_default(), width - 2);
+                Line::styled(format!("↳ {text}"), theme::MUTED)
+            })
+            .collect();
+        if let Some(ask) = self.ask {
+            lines.extend(ask.lines(width));
+        }
+        lines
     }
 
     /// Draw it in `area`, and return where the prompt is.
     pub fn render(&self, frame: &mut Frame, area: Rect) -> Rect {
         use Constraint::Length;
         let activity_rows = if self.activity.is_some() { 3 } else { 0 };
-        let [activity, queued, top, editor, bottom, status] = Layout::vertical([
+        let panel = self.panel(area.width);
+        let [activity, above, top, editor, bottom, status] = Layout::vertical([
             Length(activity_rows),
-            Length(self.queued_rows() as u16),
+            Length(panel.len() as u16),
             Length(1),
             Length(self.editor_rows(area.width) as u16),
             Length(1),
@@ -116,18 +144,7 @@ impl Footer<'_> {
             theme::BORDER_IDLE
         };
         let width = usize::from(area.width);
-        for (y, text) in (queued.top()..).zip(self.queued) {
-            let text = truncate(text.lines().next().unwrap_or_default(), width - 2);
-            let line = Line::styled(format!("↳ {text}"), theme::MUTED);
-            frame.render_widget(
-                line,
-                Rect {
-                    y,
-                    height: 1,
-                    ..queued
-                },
-            );
-        }
+        frame.render_widget(Text::from(panel), above);
         let rule = Line::styled("─".repeat(width), border);
         frame.render_widget(rule.clone(), top);
         frame.render_widget(rule, bottom);
@@ -158,18 +175,14 @@ impl Footer<'_> {
     /// The prompt in `area`, scrolled to show the cursor.
     fn render_editor(&self, frame: &mut Frame, area: Rect) {
         let prompt = Span::styled(PROMPT, theme::PROMPT);
-        if self.input.is_empty() {
-            let hint = if self.activity.is_some() {
-                BUSY_HINT
-            } else {
-                HINT
-            };
+        let (input, hint) = self.editor();
+        if input.is_empty() {
             let line = Line::from(vec![prompt, Span::styled(hint, theme::MUTED)]);
             frame.render_widget(line, area);
             self.set_cursor(frame, area, 0, 0);
             return;
         }
-        let layout = self.input.layout(editor_width(area.width));
+        let layout = input.layout(editor_width(area.width));
         let shown = usize::from(area.height);
         let scroll = layout.cursor_row.saturating_sub(shown.saturating_sub(1));
         for (i, (y, text)) in (area.top()..).zip(&layout.rows[scroll..]).enumerate() {

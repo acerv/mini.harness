@@ -71,8 +71,6 @@ variables replace `HARNESS_*`.
 
 - Slash commands, `/undo`, themes, `--notify`, the session picker
   (`--resume` without an ID).
-- `ask_user` and `ask` permissions: `mh-core` keeps them, but with one
-  prompt there is nobody to ask, so these tools are not offered.
 - Background `bash` commands: `mh-tools` has them, but `mh` exits after
   one prompt, which stops them, so it does not offer them.
 - Plan mode: `mh-core` has it, the TUI turns it on.
@@ -92,7 +90,7 @@ variables replace `HARNESS_*`.
 - Skills, bundled skills (`--install-skills`), custom commands
   (`mh "/review the last commit"`).
 - Permissions: `allow`, `ask` and `deny`, from the config file; `ask`
-  tools are not offered until the TUI.
+  tools are offered in the TUI only.
 - Sessions: JSONL per folder, `--continue`, `--resume ID`, `--fork`,
   `--no-session`.
 - Auth: `auth.toml`, environment variables, `--login`/`--logout anthropic`.

@@ -400,3 +400,28 @@ fn up_brings_back_the_prompts_sent() {
     let action = screen.key(KeyCode::Enter, KeyModifiers::NONE);
     assert_eq!(action, Action::Submit("first".to_owned()));
 }
+
+#[test]
+fn a_question_takes_the_prompt_until_answered() {
+    let mut screen = Screen::new();
+    screen.app.start_prompt("go");
+    screen.typed("draft");
+    let options = ["Yes", "Always in this session", "No"].map(str::to_owned);
+    screen.app.ask("Allow bash?\ncommand: ls", &options);
+    screen.draw();
+    let shown = screen.screen();
+    assert!(shown.contains("? Allow bash?"));
+    assert!(shown.contains("  command: ls"));
+    assert!(shown.contains("❯ Yes"));
+    assert!(shown.contains("Pick an answer"));
+
+    screen.key(KeyCode::Down, KeyModifiers::NONE);
+    let action = screen.key(KeyCode::Enter, KeyModifiers::NONE);
+    assert_eq!(action, Action::Answer("Always in this session".to_owned()));
+    assert!(screen.screen().contains("❯ draft"));
+
+    screen.app.ask("Which one?", &options);
+    screen.typed("neither");
+    let action = screen.key(KeyCode::Enter, KeyModifiers::NONE);
+    assert_eq!(action, Action::Answer("neither".to_owned()));
+}

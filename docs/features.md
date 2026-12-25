@@ -27,6 +27,9 @@ screen. `--continue`, `--resume ID` and `--fork` open it on a session.
   conversation, the arrows pick a call and Enter shows it whole; in the
   tree, Enter goes to the node picked and Space folds its turn. PageUp
   and PageDown scroll.
+- A question of the model (`ask_user`), or a call waiting for your
+  approval (the `ask` permission), shows over the prompt with its
+  answers: pick one with the arrows and Enter, or type another.
 - A drag selects text and copies it to the clipboard through the
   terminal (OSC 52). Shift and a drag uses the selection of the terminal.
 - The session is saved after each prompt, even a stopped one.
@@ -128,7 +131,8 @@ no answer passes a rule nobody checked. The schema file is at most
 ## Tools
 
 `read`, `write`, `edit`, `ls`, `find`, `grep`, `bash`, `todo`, `task`,
-`web_fetch`, `web_search` and `skill`. They run in the `mh` process, as
+`web_fetch`, `web_search` and `skill`, plus `ask_user` in the terminal
+UI. They run in the `mh` process, as
 you.
 
 - `read` hands PNG, JPEG, GIF and WebP images (up to 3.5 MB) to the model.
@@ -178,8 +182,10 @@ deny = ["web_search"]
 ```
 
 - `deny`: the model does not get the tool.
-- `ask`: each call waits for your answer. Nobody answers yet, so these
-  tools are not offered; the terminal UI will ask.
+- `ask`: in the terminal UI, each call waits for your answer: Yes, Always
+  in this session, or No. Another answer refuses the call and tells the
+  model why. With one prompt nobody answers, so these tools are not
+  offered.
 - `allow`: the tool runs, which is the default.
 
 A tool in several lists gets the strictest, and an unknown tool name is an
@@ -286,7 +292,6 @@ These come with the terminal UI; `mh-core` already has what they need:
 
 - A session picker for `--resume` without an ID.
 - Slash commands and `/undo`.
-- `ask_user`, and the `ask` permission.
 - Background commands of `bash`, such as a dev server kept running across
   prompts. `mh` exits after one prompt, which would stop them.
 - Plan mode, where the model only looks around and answers with a plan.
