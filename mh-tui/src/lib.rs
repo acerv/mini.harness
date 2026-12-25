@@ -60,6 +60,8 @@ pub async fn run(setup: Setup, signals: Signals) -> Result<ExitCode, Error> {
         warnings,
         adapters,
         pick_session,
+        credential,
+        agents,
     } = setup;
     let cwd = std::env::current_dir()?;
     let mut conversation = Conversation::default();
@@ -79,6 +81,11 @@ pub async fn run(setup: Setup, signals: Signals) -> Result<ExitCode, Error> {
         compact_at: agent.auto_compact(),
         usage: session.as_ref().map(Session::usage).unwrap_or_default(),
     };
+    let info = vec![
+        logo::auth(agent.model(), credential.as_ref()),
+        logo::context(&agents, &commands, agent.skills()),
+        logo::session(session.as_ref(), agent.history().len()),
+    ];
     let history = mh_cli::config::history_path().map_or_else(History::default, History::load);
     let (asker, questions) = mpsc::unbounded_channel();
     let mut chat = Chat {
@@ -97,6 +104,7 @@ pub async fn run(setup: Setup, signals: Signals) -> Result<ExitCode, Error> {
         questions,
         app: App::new(conversation, status, history),
     };
+    ui.app.set_info(info);
     ui.app.complete_files_in(cwd);
     ui.app.complete_custom(&chat.commands, chat.agent.skills());
     ui.draw()?;

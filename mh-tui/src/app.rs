@@ -23,7 +23,7 @@ use crate::complete::Completion;
 use crate::footer::{self, Activity, Footer, SPINNER};
 use crate::history::History;
 use crate::input::Input;
-use crate::logo;
+use crate::logo::{self, Info};
 use crate::markdown;
 use crate::model::{Block, Conversation, Node, Status, Step, blocks};
 use crate::picker::{Outcome, Picker};
@@ -186,6 +186,8 @@ pub struct App {
     rows: Vec<Row>,
     tree_rows: Vec<TreeRow>,
     markdown: markdown::Cache,
+    /// What the logo tells next to it, until another conversation shows.
+    info: Vec<Info>,
 }
 
 impl App {
@@ -231,6 +233,7 @@ impl App {
             rows: Vec::new(),
             tree_rows: Vec::new(),
             markdown: markdown::Cache::default(),
+            info: Vec::new(),
         }
     }
 
@@ -368,6 +371,11 @@ impl App {
     pub fn pick(&mut self, picker: Picker) {
         self.picker = Some(picker);
         self.focus = Focus::Prompt;
+    }
+
+    /// Tell `info` next to the logo.
+    pub fn set_info(&mut self, info: Vec<Info>) {
+        self.info = info;
     }
 
     /// Put `image` in the prompt, as a word naming it.
@@ -517,6 +525,16 @@ impl App {
             left.width,
             spinner,
         );
+        // A conversation shown again starts under the logo.
+        if !self.conversation.turns.is_empty() {
+            let logo = logo::lines(&self.info).into_iter().chain([Line::default()]);
+            let logo = logo.map(|line| Row {
+                line,
+                block: None,
+                node: None,
+            });
+            self.rows.splice(0..0, logo);
+        }
         self.tree_rows = if wide {
             tree::rows(&self.conversation, &self.folded, self.tree.width, spinner)
         } else {
@@ -598,7 +616,7 @@ impl App {
                 height: area.height - shown,
                 ..area
             };
-            draw_centered(frame, below, logo::lines());
+            draw_centered(frame, below, logo::lines(&self.info));
         }
         for (y, row) in (area.top()..).zip(&self.rows[self.scroll..end]) {
             let mut line = row.line.clone();
@@ -1097,22 +1115,17 @@ impl App {
     }
 }
 
-/// Draw `lines` in the middle of `area`, each centered, if they fit.
+/// Draw `lines` as a block in the middle of `area`, if they fit in its
+/// height: the ends of those too wide are cut.
 fn draw_centered(frame: &mut Frame, area: Rect, lines: Vec<Line<'_>>) {
     let height = lines.len() as u16;
-    let width = usize::from(area.width);
-    if height > area.height || lines.iter().any(|line| line.width() > width) {
+    if height > area.height {
         return;
     }
+    let width = lines.iter().map(Line::width).max().unwrap_or(0) as u16;
+    let x = area.x + area.width.saturating_sub(width) / 2;
     let top = area.y + (area.height - height) / 2;
     for (y, line) in (top..).zip(lines) {
-        frame.render_widget(
-            line.centered(),
-            Rect {
-                y,
-                height: 1,
-                ..area
-            },
-        );
+        frame.render_widget(line, Rect::new(x, y, area.right() - x, 1));
     }
 }

@@ -18,7 +18,7 @@ use crate::ask::Ask;
 use crate::complete::Completion;
 use crate::input::Input;
 use crate::picker::Picker;
-use crate::text::{Tokens, truncate};
+use crate::text::{Tokens, tilde, truncate};
 use crate::theme;
 use crate::transcript::format_elapsed;
 
@@ -349,13 +349,5 @@ fn effort_spans(thinking: Thinking) -> Vec<Span<'static>> {
 
 /// The working folder, with `~` for the home folder.
 pub fn folder() -> String {
-    let Ok(cwd) = std::env::current_dir() else {
-        return String::new();
-    };
-    let home = std::env::var_os("HOME").map(std::path::PathBuf::from);
-    match home.and_then(|home| cwd.strip_prefix(home).ok().map(|p| p.to_owned())) {
-        Some(rest) if rest.as_os_str().is_empty() => "~".to_owned(),
-        Some(rest) => format!("~/{}", rest.display()),
-        None => cwd.display().to_string(),
-    }
+    std::env::current_dir().map_or_else(|_| String::new(), |cwd| tilde(&cwd))
 }

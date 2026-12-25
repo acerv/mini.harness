@@ -7,6 +7,7 @@ use mh_core::tools::Image;
 use mh_core::{Command, SessionSummary, Skill, Thinking, TokenUsage, ToolDetails};
 use mh_tui::app::{Action, App, Focus, StatusInfo};
 use mh_tui::history::History;
+use mh_tui::logo::Info;
 use mh_tui::model::{Conversation, Node};
 use mh_tui::picker::Picker;
 use mh_tui::slash::SlashCommand;
@@ -841,23 +842,40 @@ fn a_narrow_terminal_hides_the_tree() {
 }
 
 #[test]
-fn an_empty_conversation_shows_the_logo() {
+fn the_logo_tells_the_version_the_provider_the_context_and_the_session() {
     let mut screen = Screen::new();
     screen.app = App::new(Conversation::default(), status(), History::default());
     screen.app.notice("warning: x");
+    screen.app.set_info(vec![
+        Info::warning("openai · no credentials"),
+        Info::new("context: no AGENTS.md"),
+        Info::new("new session"),
+    ]);
     screen.draw();
     let text = screen.screen();
-    assert!(
-        text.contains("█▀▀█") && text.contains("mini.harness"),
-        "{text}"
+    let lines: Vec<&str> = text.lines().collect();
+    assert!(lines[0].contains("warning: x"));
+    // A block in the middle: the logo, with what it tells next to it.
+    let at = lines.iter().position(|l| l.contains("█▄ ▄█")).unwrap();
+    let row = |i: usize| lines[at + i].split('│').next().unwrap().trim();
+    assert_eq!(
+        row(0),
+        format!("█▄ ▄█ █  █   mini.harness v{}", env!("CARGO_PKG_VERSION"))
     );
+    assert_eq!(row(1), "█ ▀ █ █▀▀█   openai · no credentials");
+    assert_eq!(row(2), "█   █ █  █   context: no AGENTS.md");
+    assert_eq!(row(3), "new session");
+    assert!(at > 10, "{text}");
     assert!(text.contains("History empty"));
-    assert!(text.lines().next().unwrap().contains("warning: x"));
 
+    // Then the conversation goes under it.
     screen.app.start_prompt("hello");
     screen.draw();
-    let text = screen.screen();
-    assert!(!text.contains("mini.harness") && !text.contains("History empty"));
+    let rows: Vec<String> = screen.app.rows().iter().map(|r| r.text()).collect();
+    assert!(rows[0].starts_with("█▄ ▄█ █  █   mini.harness"), "{rows:?}");
+    assert_eq!(rows[3].trim(), "new session");
+    assert!(rows[5].contains("warning: x"));
+    assert!(!screen.screen().contains("History empty"));
 }
 
 #[test]

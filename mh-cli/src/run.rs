@@ -34,8 +34,8 @@ use genai::chat::ChatMessage;
 use mh_core::oauth::{OAuthProvider, OAuthStore};
 use mh_core::tools::{Diff, Engine, OutputFiles, Searcher, ToolContext, WebClient};
 use mh_core::{
-    Agent, AuthConfig, Command, Error, Event, Installed, OutputSchema, SessionData, SessionStore,
-    Skill, Skills, Thinking, TokenUsage,
+    Agent, AuthConfig, Command, CredentialSource, Error, Event, Installed, OutputSchema,
+    SessionData, SessionStore, Skill, Skills, Thinking, TokenUsage,
 };
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, BufReader};
 use tokio::runtime::Runtime;
@@ -267,6 +267,11 @@ pub struct Setup {
     pub adapters: Vec<AdapterKind>,
     /// Whether the user picks the session to resume.
     pub pick_session: bool,
+    /// The provider of the model and where its credentials come from,
+    /// when the model names a provider.
+    pub credential: Option<(AdapterKind, CredentialSource)>,
+    /// The `AGENTS.md` files in the system prompt.
+    pub agents: Vec<PathBuf>,
 }
 
 async fn run(
@@ -346,7 +351,6 @@ fn setup(args: &Args, config: &Config, cwd: &Path, interactive: bool) -> Result<
     let client = auth.client()?;
     let oauth = auth.oauth_logins();
     let adapters = auth.configured_adapters();
-    drop(auth);
     let agents = mh_core::find_agents_files(cwd, config::agents_path().as_deref());
     let mut skills = find_skills();
     let commands = config::commands_dir()
@@ -363,6 +367,10 @@ fn setup(args: &Args, config: &Config, cwd: &Path, interactive: bool) -> Result<
         diffs,
         session,
     } = open_session(args, cwd, &config.generic)?;
+    let credential = AdapterKind::from_model(&model)
+        .ok()
+        .map(|kind| (kind, auth.credential_source(kind)));
+    drop(auth);
 
     let mut agent = Agent::with_client(client, &model)
         .with_oauth(oauth)
@@ -384,6 +392,8 @@ fn setup(args: &Args, config: &Config, cwd: &Path, interactive: bool) -> Result<
         warnings,
         adapters,
         pick_session: args.resume_session.as_deref() == Some(""),
+        credential,
+        agents,
     })
 }
 
