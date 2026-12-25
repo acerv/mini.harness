@@ -45,6 +45,14 @@ terminal on both ends: `mh-tui` holds the `mh` binary, and `mh-cli`
 does not know about the UI. The session files themselves are written by
 `mh-core`.
 
+`mh-tui` keeps the conversation as turns of steps, built from the
+events, and draws everything from it at each frame: the rows of the
+conversation cut to the width, the Markdown of a text rendered again
+only when it changes, and the rows of the tree. The search looks in
+these rows. The styles are those of Tokyo Night; the light theme turns
+the colors of each drawn frame into those of its Day variant, so that
+the styles are written once.
+
 In `mh-tui`, `/undo` takes a copy of the files of the folder at start,
 on a thread of its own, then a checkpoint before each prompt: what
 differs from the copy then. A checkpoint goes with the conversation it

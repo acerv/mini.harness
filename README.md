@@ -14,6 +14,9 @@ It restarts [harness](https://github.com/acerv/kluis) without the sandbox:
 tools run as you, in the `mh` process. See the [plan](docs/plan.md) for
 what comes next.
 
+- A full-screen terminal UI: the conversation in Markdown, the tree of
+  the session, search, the mouse, and the dark or light colors of Tokyo
+  Night. See [Chat](docs/features.md#chat).
 - The tools a coding agent needs: read, search and edit files, run
   commands, hand work to subagents, search the web and fetch pages. See
   [Tools](docs/features.md#tools).

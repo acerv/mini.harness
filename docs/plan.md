@@ -143,26 +143,10 @@ All four are done. Since then, the options that repeat a config key went,
 but `--model` and `--thinking`.
 
 Then `mh-tui`. Its layout was tried first in `mh-mock`, on a made-up
-session, in full screen with the mouse, and the mock went once `mh-tui`
-had it all:
-
-- On the left, the whole session in the style of harness. Each tool
-  result shows its first 15 lines, then `… +N lines`. Only the calls
-  with more lines, and the groups of calls, react to the mouse: a click
-  anywhere on one, or Enter on the one picked with the arrows, shows it
-  whole. Ctrl-O expands or crops them all. A drag selects text and
-  copies it.
-- On the right, 33 columns wide and down to the bottom, a tree of the
-  turns and their tool calls, on the darker background of a side bar,
-  behind a line from top to bottom. A click on a node shows it at the
-  top of the left pane; a click on the fold mark of a turn hides its
-  calls.
-- Under the left pane only, the footer of harness: the activity while the agent
-  works, the prompt between two rules, and the status line with the
-  model, its effort and the context. A prompt plays a made-up answer, to
-  see the calls run; Esc stops it.
-- The colors and the backgrounds of Tokyo Night, whatever the colors of
-  the terminal.
-
-The first `mh-tui` chats with this layout, on the real agent and its
-sessions.
+session, and the mock went once `mh-tui` had it all. It now chats on the
+real agent and its sessions, with all that [Chat](features.md#chat)
+lists: the conversation on the left, the tree of the session on the
+right, the footer of harness under the conversation, the commands and
+`/undo`, the search, the terminal title, the bell, and the dark and light
+colors of Tokyo Night. What is left waits under
+[What waits for the TUI](#what-waits-for-the-tui).

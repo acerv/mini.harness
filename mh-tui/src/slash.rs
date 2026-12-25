@@ -197,6 +197,7 @@ pub fn help_text() -> String {
          \x20 Shift-Tab           plan mode on or off\n\
          \x20 Ctrl-V              paste an image\n\
          \x20 Ctrl-O              show or crop every call\n\
+         \x20 Ctrl-F              search the conversation\n\
          \x20 PageUp/PageDown     scroll\n\
          \x20 Esc                 stop the prompt\n\
          \x20 Ctrl-C              stop the prompt, clear it, or quit\n\
