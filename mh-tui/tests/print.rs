@@ -12,8 +12,8 @@ use std::process::{Child, Output, Stdio};
 use std::thread;
 
 use common::{
-    MODEL, accept, last_tool_result, last_user, mh, mock_env, read_request, start_mock, stderr,
-    stdout, tempdir, text, tool_call, tool_names,
+    MODEL, accept, delta, last_tool_result, last_user, mh, mock_env, read_request, start_mock,
+    stderr, stdout, tempdir, text, tool_call, tool_names,
 };
 use rustix::process::{Pid, Signal, kill_process};
 use serde_json::{Value, json};
@@ -323,7 +323,7 @@ const SCHEMA: &str = r#"{
 
 /// Run `mh` with a schema file against a server that gives `answers`;
 /// return its output and the user messages the server got.
-fn run_with_schema(answers: &[&str]) -> (Output, Vec<String>) {
+fn run_with_schema(answers: Vec<Vec<Value>>) -> (Output, Vec<String>) {
     let cwd = tempdir();
     let schema = cwd.path().join("schema.json");
     std::fs::write(&schema, SCHEMA).unwrap();
@@ -333,7 +333,7 @@ fn run_with_schema(answers: &[&str]) -> (Output, Vec<String>) {
         schema.to_str().unwrap(),
         "count",
     ];
-    let (port, server) = start_mock(answers.iter().map(|answer| text(answer)).collect());
+    let (port, server) = start_mock(answers);
     let out = spawn_mh(&tempdir(), &cwd, &args, "", port);
     let users = server.join().unwrap().iter().map(last_user).collect();
     (out, users)
@@ -341,7 +341,7 @@ fn run_with_schema(answers: &[&str]) -> (Output, Vec<String>) {
 
 #[test]
 fn schema_prints_the_matching_answer_alone() {
-    let (out, users) = run_with_schema(&["```json\n{ \"count\": 3 }\n```"]);
+    let (out, users) = run_with_schema(vec![text("```json\n{ \"count\": 3 }\n```")]);
 
     assert!(out.status.success(), "{out:?}");
     assert_eq!(stdout(&out), "{\"count\":3}\n");
@@ -354,7 +354,7 @@ fn schema_prints_the_matching_answer_alone() {
 
 #[test]
 fn schema_asks_once_more_for_a_matching_answer() {
-    let (out, users) = run_with_schema(&["three", r#"{"count":3}"#]);
+    let (out, users) = run_with_schema(vec![text("three"), text(r#"{"count":3}"#)]);
 
     assert!(out.status.success(), "{out:?}");
     assert!(users[1].contains("not JSON"), "{users:?}");
@@ -362,8 +362,21 @@ fn schema_asks_once_more_for_a_matching_answer() {
 }
 
 #[test]
+fn schema_still_prints_the_notices() {
+    let cut = vec![
+        delta(json!({ "content": r#"{"count":3}"# }), None),
+        delta(json!({}), Some("length")),
+    ];
+    let (out, _) = run_with_schema(vec![cut]);
+
+    assert!(out.status.success(), "{out:?}");
+    assert_eq!(stdout(&out), "{\"count\":3}\n");
+    assert!(stderr(&out).contains("token limit"), "{out:?}");
+}
+
+#[test]
 fn schema_fails_an_answer_that_never_matches() {
-    let (out, users) = run_with_schema(&[r#"{"count":"3"}"#, "{}"]);
+    let (out, users) = run_with_schema(vec![text(r#"{"count":"3"}"#), text("{}")]);
 
     assert_eq!(out.status.code(), Some(1), "{out:?}");
     assert!(users[1].contains("$.count: expected"), "{users:?}");

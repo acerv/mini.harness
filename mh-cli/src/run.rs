@@ -294,7 +294,7 @@ async fn run(
         signals,
         // The answer to a schema is printed alone, once it matches.
         output: if schema.is_some() {
-            |_| {}
+            print_notices
         } else {
             print_event
         },
@@ -595,6 +595,8 @@ async fn structured_answer(
     Ok(schema.parse(&answer)?)
 }
 
+/// Prints the answer and the tool calls on stdout as they come, and the
+/// notices on stderr.
 fn print_event(event: Event<'_>) {
     match event {
         Event::TextDelta(text) => {
@@ -604,38 +606,36 @@ fn print_event(event: Event<'_>) {
         }
         // Already printed piece by piece: end its line.
         Event::Text(_) => outln!(),
-        Event::Messages(_)
-        | Event::Steered(_)
-        | Event::TurnStart
-        | Event::ReasoningDelta(_)
-        | Event::ToolOutput(_)
-        | Event::TurnEnd(_)
-        | Event::TaskUsage(_) => {}
-        Event::Truncated => eprintln!("{TRUNCATED_NOTICE}"),
         Event::ToolCall(call) => outln!(
             "→ {} {}",
             printable(&call.fn_name),
             printable(&summary(&call.fn_arguments.to_string()))
         ),
         Event::ToolResult(resp, _) => outln!("← {}", printable(&summary(&resp.content))),
+        Event::Retry { .. } => {
+            // End any line the failed attempt left half printed.
+            outln!();
+            print_notices(event);
+        }
+        event => print_notices(event),
+    }
+}
+
+/// Prints the notices on stderr, and nothing else.
+fn print_notices(event: Event<'_>) {
+    match event {
+        Event::Truncated => eprintln!("{TRUNCATED_NOTICE}"),
         Event::Retry {
             attempt,
             delay,
             reason,
-        } => {
-            // End any line the failed attempt left half printed.
-            outln!();
-            eprintln!("{}", printable(&retry_notice(attempt, delay, reason)));
-        }
+        } => eprintln!("{}", printable(&retry_notice(attempt, delay, reason))),
         Event::Compacting { context_tokens } => {
             eprintln!("[auto-compacting ({context_tokens} tokens)…]");
         }
-        Event::Compacted { before, .. } => {
-            eprintln!("[compacted {before} messages]");
-        }
-        Event::CompactFailed(err) => {
-            eprintln!("[auto-compact failed: {}]", printable(err));
-        }
+        Event::Compacted { before, .. } => eprintln!("[compacted {before} messages]"),
+        Event::CompactFailed(err) => eprintln!("[auto-compact failed: {}]", printable(err)),
         Event::Pruned(count) => eprintln!("{}", pruned_notice(count)),
+        _ => {}
     }
 }

@@ -80,9 +80,8 @@ mh < task.md
 `--output-schema FILE` makes the answer a JSON value matching the JSON
 Schema in `FILE`. The schema is added to the prompt and the answer is
 checked: `mh` asks once more with what is wrong, then fails with exit
-code 1. Only the value is printed, on one line, without the text, the
-tool calls or the notices; warnings about skills and commands still
-show:
+code 1. Only the value is printed, on one line, without the text or the
+tool calls; the notices still go to standard error:
 
 ```sh
 mh --output-schema todo.json "list the TODOs" | jq .
