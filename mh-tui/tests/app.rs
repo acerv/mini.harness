@@ -10,6 +10,7 @@ use mh_tui::history::History;
 use mh_tui::model::{Conversation, Node};
 use mh_tui::picker::Picker;
 use mh_tui::slash::SlashCommand;
+use mh_tui::tree;
 use mh_tui::update::Update;
 use ratatui::Terminal;
 use ratatui::backend::TestBackend;
@@ -104,8 +105,12 @@ struct Screen {
 
 impl Screen {
     fn new() -> Self {
+        Self::with_width(110)
+    }
+
+    fn with_width(width: u16) -> Self {
         let mut screen = Self {
-            terminal: Terminal::new(TestBackend::new(110, HEIGHT)).unwrap(),
+            terminal: Terminal::new(TestBackend::new(width, HEIGHT)).unwrap(),
             app: App::new(conversation(), status(), History::default()),
         };
         screen.draw();
@@ -803,4 +808,34 @@ fn the_tree_follows_the_new_calls_until_scrolled_up() {
     screen.mouse(MouseEventKind::ScrollDown, inside);
     call(&mut screen, 61);
     assert!(last_row(&screen).contains("echo 61"));
+}
+
+#[test]
+fn a_narrow_terminal_hides_the_tree() {
+    let mut screen = Screen::new();
+    screen.key(KeyCode::Tab, KeyModifiers::NONE);
+    screen.key(KeyCode::Tab, KeyModifiers::NONE);
+    assert_eq!(screen.app.focus(), Focus::Tree);
+
+    // Narrower, the conversation takes the whole width.
+    let width = tree::MIN_SCREEN_WIDTH - 1;
+    screen.terminal.backend_mut().resize(width, HEIGHT);
+    screen.draw();
+    assert!(screen.app.tree().is_empty());
+    assert!(screen.app.tree_rows().is_empty());
+    assert_eq!(screen.app.left().width, width - 2);
+    assert!(!screen.screen().contains('│'));
+    assert!(screen.screen().contains("make doc"));
+    // The keys skip it.
+    assert_eq!(screen.app.focus(), Focus::Prompt);
+    screen.key(KeyCode::Tab, KeyModifiers::NONE);
+    assert_eq!(screen.app.focus(), Focus::Transcript);
+    screen.key(KeyCode::Tab, KeyModifiers::NONE);
+    assert_eq!(screen.app.focus(), Focus::Prompt);
+
+    // Wide enough, it comes back.
+    let mut screen = Screen::with_width(tree::MIN_SCREEN_WIDTH);
+    assert!(!screen.app.tree().is_empty());
+    screen.draw();
+    assert!(screen.screen().contains("▾ 1 fix the warnings"));
 }

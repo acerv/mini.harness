@@ -431,12 +431,49 @@ impl App {
             compact_at: self.status.compact_at,
             folder: &self.folder,
         };
-        let [main, side] = Layout::horizontal([Fill(1), Length(tree::WIDTH)]).areas(frame.area());
+        // A narrow terminal leaves the whole width to the conversation.
+        let wide = frame.area().width >= tree::MIN_SCREEN_WIDTH;
+        let side = if wide { tree::WIDTH } else { 0 };
+        let [main, side] = Layout::horizontal([Fill(1), Length(side)]).areas(frame.area());
         frame.buffer_mut().set_style(main, theme::BASE);
-        frame.buffer_mut().set_style(side, theme::SIDEBAR);
         let main = main.inner(Margin::new(1, 0));
         let [left, bottom] =
             Layout::vertical([Fill(1), Length(footer.height(main.width))]).areas(main);
+        self.input_area = footer.render(frame, bottom);
+        self.left = left;
+        self.tree = if wide {
+            self.draw_side(frame, side)
+        } else {
+            if self.focus == Focus::Tree {
+                self.focus = Focus::Prompt;
+            }
+            Rect::default()
+        };
+
+        let spinner = SPINNER[spinner_frame];
+        self.rows = transcript::rows(
+            &self.conversation,
+            &self.expanded,
+            &mut self.markdown,
+            left.width,
+            spinner,
+        );
+        self.tree_rows = if wide {
+            tree::rows(&self.conversation, &self.folded, self.tree.width, spinner)
+        } else {
+            Vec::new()
+        };
+        self.settle_scroll();
+
+        self.draw_transcript(frame);
+        self.draw_tree(frame);
+    }
+
+    /// The side bar in `side`: its border, the plan at its top, and the
+    /// area of the tree under it, returned.
+    fn draw_side(&self, frame: &mut Frame, side: Rect) -> Rect {
+        use Constraint::{Fill, Length};
+        frame.buffer_mut().set_style(side, theme::SIDEBAR);
         let [border, side] = Layout::horizontal([Length(1), Fill(1)]).areas(side);
         for y in border.top()..border.bottom() {
             let cell = &mut frame.buffer_mut()[(border.x, y)];
@@ -453,22 +490,7 @@ impl App {
         for (y, line) in (plan_area.top()..).zip(plan) {
             frame.render_widget(line, Rect::new(plan_area.x, y, plan_area.width, 1));
         }
-        self.input_area = footer.render(frame, bottom);
-        (self.left, self.tree) = (left, tree);
-
-        let spinner = SPINNER[spinner_frame];
-        self.rows = transcript::rows(
-            &self.conversation,
-            &self.expanded,
-            &mut self.markdown,
-            left.width,
-            spinner,
-        );
-        self.tree_rows = tree::rows(&self.conversation, &self.folded, tree.width, spinner);
-        self.settle_scroll();
-
-        self.draw_transcript(frame);
-        self.draw_tree(frame);
+        tree
     }
 
     fn max_scroll(&self) -> usize {
@@ -678,7 +700,10 @@ impl App {
             KeyCode::Char('o') if ctrl => self.toggle_all(),
             KeyCode::Tab => {
                 self.focus = self.focus.next();
-                if self.focus == Focus::Tree {
+                // A hidden tree takes no keys.
+                if self.focus == Focus::Tree && self.tree.is_empty() {
+                    self.focus = Focus::Prompt;
+                } else if self.focus == Focus::Tree {
                     self.pick_in_view();
                 }
             }

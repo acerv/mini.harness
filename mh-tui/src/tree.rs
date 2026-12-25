@@ -21,6 +21,9 @@ use crate::theme;
 /// Columns of the pane, its border included.
 pub const WIDTH: u16 = 33;
 
+/// Columns of the narrowest screen that shows the pane.
+pub const MIN_SCREEN_WIDTH: u16 = 90;
+
 /// Most items of the plan shown at the top of the pane.
 pub const MAX_PLAN_ITEMS: usize = 6;
 
