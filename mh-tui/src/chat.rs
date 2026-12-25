@@ -409,14 +409,18 @@ impl Chat {
         self.prompt(ui, &prompt).await
     }
 
-    /// Copy the last text of the model to the clipboard.
-    fn copy(&self, ui: &mut Ui) {
+    /// The last text of the model, unless blank.
+    pub fn last_answer(&self) -> Option<String> {
         let history = self.agent.history().iter().rev();
-        let last = history
+        history
             .filter(|message| message.role == ChatRole::Assistant)
             .find_map(|message| message.content.joined_texts())
-            .filter(|text| !text.trim().is_empty());
-        let text = match last {
+            .filter(|text| !text.trim().is_empty())
+    }
+
+    /// Copy the last text of the model to the clipboard.
+    fn copy(&self, ui: &mut Ui) {
+        let text = match self.last_answer() {
             None => "nothing to copy".to_owned(),
             Some(text) => match clipboard::copy(&text) {
                 Ok(()) => format!(

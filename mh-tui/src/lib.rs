@@ -144,10 +144,17 @@ pub async fn run(setup: Setup, signals: Signals) -> Result<ExitCode, Error> {
             Action::None => false,
         };
         if quit {
-            // The commands left in the background stop with the agent.
-            return Ok(ExitCode::SUCCESS);
+            break;
         }
     }
+    // The full screen goes with the conversation: the last answer stays
+    // in the terminal.
+    drop(ui);
+    if let Some(answer) = chat.last_answer() {
+        mh_cli::outln!("{}", mh_cli::printable(answer.trim_end()));
+    }
+    // The commands left in the background stop with the agent.
+    Ok(ExitCode::SUCCESS)
 }
 
 /// The terminal, what it shows and what the user does there.

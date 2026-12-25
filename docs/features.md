@@ -66,7 +66,8 @@ show it in the conversation.
   the prompt that runs to end.
 - Esc stops the prompt. Ctrl-C stops it too, clears the prompt when idle,
   and quits when the prompt is empty. Ctrl-D quits when the prompt is
-  empty.
+  empty. On quitting, the last answer of the model stays in the
+  terminal, as its Markdown text.
 - Tab moves between the prompt, the conversation and the tree. In the
   conversation, the arrows pick a call and Enter shows it whole; in the
   tree, Enter goes to the node picked and Space folds its turn. PageUp
