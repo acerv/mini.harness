@@ -21,9 +21,9 @@ pub(crate) struct FrontMatter {
     pub(crate) description: Option<String>,
 }
 
-/// The entries of `dir` that `keep` takes, sorted. At most `max` are
-/// listed, as anything could create any number of them there: `warnings`
-/// then tells that only `max` `what` are read.
+/// The entries of `dir` that `keep` takes, sorted. Only the first `max`
+/// are listed, as anything could create any number of them there:
+/// `warnings` then tells that only `max` `what` are read.
 ///
 /// Lists nothing when `dir` is a symlink, which could lead elsewhere, or
 /// can't be read.
@@ -42,13 +42,12 @@ pub(crate) fn list_dir(
         .flatten()
         .filter(keep)
         .map(|entry| entry.path())
-        .take(max + 1)
         .collect();
+    paths.sort();
     if paths.len() > max {
-        paths.pop();
+        paths.truncate(max);
         warnings.push(format!("{}: only {max} {what} are read", dir.display()));
     }
-    paths.sort();
     paths
 }
 

@@ -99,7 +99,9 @@ fn caps_the_number_of_commands() {
         write(tmp.path(), &format!("c{i:03}.md"), "prompt");
     }
     let found = find_commands(tmp.path());
+    // The first ones by name are kept, whatever the order of the folder.
     assert_eq!(found.commands.len(), MAX_COMMANDS);
+    assert_eq!(found.commands.last().unwrap().name, "c099");
     assert_eq!(found.warnings.len(), 1);
 }
 

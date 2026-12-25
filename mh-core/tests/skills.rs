@@ -112,7 +112,9 @@ fn caps_the_number_of_skills() {
         skill(tmp.path(), &name, &front(&name, "d"));
     }
     let found = find_skills(tmp.path());
+    // The first ones by name are kept, whatever the order of the folder.
     assert_eq!(found.skills.len(), MAX_SKILLS);
+    assert_eq!(found.skills.last().unwrap().name, "s099");
     assert_eq!(found.warnings.len(), 1);
 }
 

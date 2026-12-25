@@ -230,8 +230,8 @@ Run `scripts/collect.sh <tag>` and group the commits by crate...
 The name is up to 64 lowercase letters, digits and hyphens, neither
 starting nor ending with a hyphen. The front matter must fit in the first
 8 KiB. Skills come only from `~/.mh/skills`, which you control: projects
-cannot bring their own. Up to 100 skill folders are read; `mh` warns
-about a bad front matter and about too many folders. Neither
+cannot bring their own. The first 100 skill folders by name are read;
+`mh` warns about a bad front matter and about too many folders. Neither
 `~/.mh/skills`, a skill folder nor its `SKILL.md` may be a symlink, so
 only what you put there is used: a symlink is skipped.
 
@@ -299,10 +299,10 @@ full text.
 The name is up to 64 lowercase letters, digits and hyphens. Commands come
 only from `~/.mh/commands`, which you control: projects cannot bring their
 own, and neither the folder nor a command file may be a symlink: a
-symlink is skipped. Up to 100 files of at most 32 KiB are read; `mh`
-warns about a bad name or front matter, a file too large, and too many
-files. A custom command wins over a skill of the same name, with a
-warning on every run.
+symlink is skipped. The first 100 files by name, of at most 32 KiB, are
+read; `mh` warns about a bad name or front matter, a file too large,
+and too many files. A custom command wins over a skill of the same
+name, with a warning on every run.
 
 ## Waiting for the terminal UI
 
