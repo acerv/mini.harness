@@ -253,14 +253,7 @@ impl Ui {
     /// and put the messages of `steering` that did not join back in the
     /// editor.
     fn end(&mut self, outcome: Option<Result<(), String>>, steering: &Steering) {
-        match outcome {
-            Some(Ok(())) => self.app.end_prompt(None),
-            Some(Err(err)) => self.app.end_prompt(Some(&err)),
-            None => {
-                self.app.end_prompt(None);
-                self.app.notice("stopped");
-            }
-        }
+        self.app.end_prompt(outcome);
         self.app.restore_queued(steering.take());
     }
 }

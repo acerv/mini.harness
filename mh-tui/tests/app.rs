@@ -454,7 +454,7 @@ fn shift_tab_turns_plan_mode_on_and_off_while_idle() {
     screen.app.start_prompt("go");
     screen.key(KeyCode::BackTab, KeyModifiers::SHIFT);
     assert!(screen.app.plan());
-    screen.app.end_prompt(None);
+    screen.app.end_prompt(Some(Ok(())));
     screen.key(KeyCode::BackTab, KeyModifiers::SHIFT);
     assert!(!screen.app.plan());
     assert!(!screen.screen().contains(" plan "));
@@ -612,7 +612,7 @@ fn commands_wait_for_the_prompt_to_end() {
     screen.app.start_prompt("go");
     screen.typed("/new");
     assert_eq!(screen.key(KeyCode::Enter, KeyModifiers::NONE), Action::None);
-    screen.app.end_prompt(None);
+    screen.app.end_prompt(Some(Ok(())));
     let action = screen.key(KeyCode::Enter, KeyModifiers::NONE);
     assert_eq!(action, Action::Slash(SlashCommand::New));
 }
@@ -717,7 +717,7 @@ fn the_plan_stays_over_the_tree_and_the_keys_step_over_subagents() {
         name: "bash".to_owned(),
         args: json!({ "command": "make" }),
     });
-    screen.app.end_prompt(None);
+    screen.app.end_prompt(Some(Ok(())));
     screen.draw();
 
     // The plan takes the top of the pane; the tree goes under it.
@@ -858,4 +858,62 @@ fn an_empty_conversation_shows_the_logo() {
     screen.draw();
     let text = screen.screen();
     assert!(!text.contains("mini.harness") && !text.contains("History empty"));
+}
+
+#[test]
+fn the_activity_and_the_end_of_a_prompt_tell_the_work() {
+    let mut screen = Screen::new();
+    screen.app.start_prompt("go");
+    let usage = TokenUsage {
+        input: 100,
+        output: 1_500,
+        cached: 0,
+    };
+    screen.app.apply(Update::TurnEnd(Some(usage)));
+    screen.draw();
+    assert!(
+        screen.screen().contains("Working… · ↓ 1.5K tokens"),
+        "{}",
+        screen.screen()
+    );
+
+    // Under a second, done says nothing; failed and stopped do.
+    screen.app.end_prompt(Some(Ok(())));
+    screen.draw();
+    assert!(!screen.screen().contains("Worked for"));
+    screen.app.start_prompt("again");
+    screen.app.end_prompt(Some(Err("boom".to_owned())));
+    screen.app.start_prompt("and again");
+    screen.app.end_prompt(None);
+    screen.draw();
+    let text = screen.screen();
+    assert!(
+        text.contains("error: boom") && text.contains("stopped"),
+        "{text}"
+    );
+}
+
+#[test]
+fn status_tells_the_model_the_session_and_the_tokens() {
+    let mut info = status();
+    assert_eq!(
+        info.text(true, None, 1),
+        "model:   claude-sonnet-4-5 (medium)\n\
+         mode:    plan\n\
+         session: off · 1 message\n\
+         context: 18.2K tokens\n\
+         tokens:  0"
+    );
+    info.context = 0;
+    info.usage = TokenUsage {
+        input: 3_000,
+        output: 250,
+        cached: 9_000,
+    };
+    assert_eq!(
+        info.text(false, Some("20261225-103000"), 4),
+        "model:   claude-sonnet-4-5 (medium)\n\
+         session: 20261225-103000 · 4 messages\n\
+         tokens:  3K input · 9K cached (75% hit) · 250 output"
+    );
 }

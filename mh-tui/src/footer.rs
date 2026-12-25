@@ -5,7 +5,6 @@
 //! works, the messages waiting for it, the prompt between two rules, and
 //! the status line.
 
-use std::fmt;
 use std::time::Duration;
 
 use mh_core::Thinking;
@@ -19,8 +18,9 @@ use crate::ask::Ask;
 use crate::complete::Completion;
 use crate::input::Input;
 use crate::picker::Picker;
-use crate::text::truncate;
+use crate::text::{Tokens, truncate};
 use crate::theme;
+use crate::transcript::format_elapsed;
 
 pub const SPINNER: [&str; 10] = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
 
@@ -61,6 +61,8 @@ pub struct Activity {
     /// `Thinking`, `Running` or `Working`.
     pub label: &'static str,
     pub elapsed: Duration,
+    /// Tokens the model wrote so far.
+    pub tokens: u64,
 }
 
 /// The footer as the next draw shows it.
@@ -210,16 +212,19 @@ impl Footer<'_> {
         editor
     }
 
-    /// The spinner, the activity with a band moving across it, and how
-    /// long it took so far.
+    /// The spinner, the activity with a band moving across it, how long
+    /// it took and the tokens the model wrote so far.
     fn activity_line(&self, activity: Activity) -> Line<'static> {
         let label = activity.label;
         let end = self.frame.min(label.len());
         let start = self.frame.saturating_sub(SHIMMER_WIDTH).min(end);
-        let elapsed = match activity.elapsed.as_secs() {
-            0 => String::new(),
-            secs => format!(" {secs}s"),
+        let mut elapsed = match format_elapsed(activity.elapsed) {
+            secs if secs.is_empty() => secs,
+            secs => format!(" {secs}"),
         };
+        if activity.tokens > 0 {
+            elapsed.push_str(&format!(" · ↓ {} tokens", Tokens(activity.tokens)));
+        }
         Line::from(vec![
             Span::styled(format!("{} ", SPINNER[self.frame]), theme::ACCENT),
             Span::raw(&label[..start]),
@@ -340,28 +345,6 @@ fn effort_spans(thinking: Thinking) -> Vec<Span<'static>> {
         Span::raw(" "),
         name,
     ]
-}
-
-/// A count of tokens, in thousands or millions past them: `12.3K`.
-struct Tokens(u64);
-
-impl fmt::Display for Tokens {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let (tenth_unit, suffix) = if self.0 >= 1_000_000 {
-            (100_000, 'M')
-        } else if self.0 >= 1_000 {
-            (100, 'K')
-        } else {
-            return write!(f, "{}", self.0);
-        };
-        let tenths = self.0 / tenth_unit;
-        let (whole, frac) = (tenths / 10, tenths % 10);
-        if frac == 0 {
-            write!(f, "{whole}{suffix}")
-        } else {
-            write!(f, "{whole}.{frac}{suffix}")
-        }
-    }
 }
 
 /// The working folder, with `~` for the home folder.

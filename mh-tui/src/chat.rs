@@ -141,23 +141,9 @@ impl Chat {
     }
 
     fn status(&self, ui: &mut Ui) {
-        let StatusInfo {
-            model,
-            thinking,
-            context,
-            usage,
-            ..
-        } = ui.app.status();
-        let session = self.session.as_ref().map_or("not saved", Session::short_id);
-        let text = format!(
-            "model: {model} · thinking: {thinking}\n\
-             session: {session} · {} messages\n\
-             context: {context} tokens · used: {} in, {} out, {} cached",
-            self.agent.history().len(),
-            usage.input,
-            usage.output,
-            usage.cached,
-        );
+        let session = self.session.as_ref().map(Session::short_id);
+        let messages = self.agent.history().len();
+        let text = ui.app.status().text(ui.app.plan(), session, messages);
         ui.app.notice(&text);
     }
 

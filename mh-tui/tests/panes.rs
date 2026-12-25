@@ -329,3 +329,21 @@ fn the_scrollbar_tells_where_the_tree_is() {
     assert_eq!(tree::scrollbar(40, 10, 30), Some(8..10));
     assert_eq!(tree::scrollbar(1000, 10, 990), Some(9..10));
 }
+
+#[test]
+fn the_summary_tells_the_work_of_a_second_or_more() {
+    use std::time::Duration;
+    assert_eq!(transcript::summary(Duration::from_millis(900), 3, 10), None);
+    assert_eq!(
+        transcript::summary(Duration::from_secs(1), 0, 0).as_deref(),
+        Some("Worked for 1s")
+    );
+    assert_eq!(
+        transcript::summary(Duration::from_secs(72), 1, 1_234).as_deref(),
+        Some("Worked for 1m12s · 1 tool · ↓ 1.2K tokens")
+    );
+    assert_eq!(
+        transcript::summary(Duration::from_secs(5), 3, 2_500_000).as_deref(),
+        Some("Worked for 5s · 3 tools · ↓ 2.5M tokens")
+    );
+}

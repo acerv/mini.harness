@@ -28,7 +28,7 @@ use crate::markdown;
 use crate::model::{Block, Conversation, Node, Status, Step, blocks};
 use crate::picker::{Outcome, Picker};
 use crate::slash::{self, SlashCommand};
-use crate::text::slice_cols;
+use crate::text::{Tokens, slice_cols};
 use crate::theme;
 use crate::transcript::{self, Row};
 use crate::tree::{self, TreeRow};
@@ -102,6 +102,37 @@ pub struct StatusInfo {
     pub usage: TokenUsage,
 }
 
+impl StatusInfo {
+    /// What `/status` tells: the model, plan mode when `plan`, the
+    /// `session` and its `messages`, the context and the tokens used.
+    pub fn text(&self, plan: bool, session: Option<&str>, messages: usize) -> String {
+        let (model, thinking, usage) = (&self.model, self.thinking, self.usage);
+        let mut text = format!("model:   {model} ({thinking})");
+        if plan {
+            text.push_str("\nmode:    plan");
+        }
+        let session = session.unwrap_or("off");
+        let unit = if messages == 1 { "message" } else { "messages" };
+        text.push_str(&format!("\nsession: {session} · {messages} {unit}"));
+        if self.context > 0 {
+            text.push_str(&format!("\ncontext: {} tokens", Tokens(self.context)));
+        }
+        if usage.is_empty() {
+            text.push_str("\ntokens:  0");
+            return text;
+        }
+        let (input, cached) = (Tokens(usage.input), Tokens(usage.cached));
+        text.push_str(&format!("\ntokens:  {input} input · {cached} cached"));
+        let prompt = u128::from(usage.prompt());
+        let hit = (u128::from(usage.cached) * 100 + prompt / 2).checked_div(prompt);
+        if let Some(hit) = hit {
+            text.push_str(&format!(" ({hit}% hit)"));
+        }
+        text.push_str(&format!(" · {} output", Tokens(usage.output)));
+        text
+    }
+}
+
 pub struct App {
     conversation: Conversation,
     status: StatusInfo,
@@ -124,6 +155,9 @@ pub struct App {
     queued: Vec<String>,
     /// When the prompt that runs started.
     busy: Option<Instant>,
+    /// The tool calls the prompt made, and the tokens the model wrote.
+    prompt_tools: usize,
+    prompt_output: u64,
     scroll: usize,
     /// Whether the transcript stays at its end as it grows.
     follow: bool,
@@ -172,6 +206,8 @@ impl App {
             images: Vec::new(),
             queued: Vec::new(),
             busy: None,
+            prompt_tools: 0,
+            prompt_output: 0,
             scroll: 0,
             follow: true,
             pending: None,
@@ -280,18 +316,33 @@ impl App {
     /// Work that Esc stops starts.
     pub fn start_work(&mut self) {
         self.busy = Some(Instant::now());
+        (self.prompt_tools, self.prompt_output) = (0, 0);
         self.follow = true;
         self.tree_follow = true;
     }
 
-    /// The prompt that ran ended; `error` tells why when it failed.
-    pub fn end_prompt(&mut self, error: Option<&str>) {
+    /// The work that ran ended with `outcome`: done, failed with an
+    /// error, or `None` when stopped.
+    pub fn end_prompt(&mut self, outcome: Option<Result<(), String>>) {
         self.conversation.interrupt();
         self.ask = None;
-        if let Some(error) = error {
-            self.conversation.notice(&format!("error: {error}"));
+        match outcome {
+            Some(Ok(())) => self.summary(),
+            Some(Err(error)) => self.notice(&format!("error: {error}")),
+            None => self.notice("stopped"),
         }
         self.busy = None;
+    }
+
+    /// Tell how long the work ran, the tools it called and the tokens the
+    /// model wrote.
+    fn summary(&mut self) {
+        let elapsed = self
+            .busy
+            .map_or(Duration::ZERO, |started| started.elapsed());
+        if let Some(text) = transcript::summary(elapsed, self.prompt_tools, self.prompt_output) {
+            self.notice(&text);
+        }
     }
 
     /// Complete the files of `root` after `@` in the prompt.
@@ -375,8 +426,13 @@ impl App {
             Update::TurnEnd(Some(usage)) => {
                 self.status.usage += *usage;
                 self.status.context = usage.prompt();
+                self.prompt_output += usage.output;
             }
-            Update::TaskUsage(usage) => self.status.usage += *usage,
+            Update::TaskUsage(usage) => {
+                self.status.usage += *usage;
+                self.prompt_output += usage.output;
+            }
+            Update::ToolCall { .. } => self.prompt_tools += 1,
             Update::Compacted(_) => self.status.context = 0,
             Update::Steered(text) => {
                 if let Some(i) = self.queued.iter().position(|q| q == text) {
@@ -411,6 +467,7 @@ impl App {
         Some(Activity {
             label,
             elapsed: started.elapsed(),
+            tokens: self.prompt_output,
         })
     }
 

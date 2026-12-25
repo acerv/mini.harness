@@ -22,7 +22,10 @@ screen. `--continue`, `--resume ID` and `--fork` open it on a session;
   forked session, a `⑂ fork of ID` row tells where the turns of the copy
   start.
 - Under the conversation, the prompt and a status line: the model, its
-  thinking effort and the context used.
+  thinking effort and the context used. While the agent works, an
+  activity line over the prompt tells for how long and the tokens the
+  model wrote; a prompt of a second or more ends with
+  `Worked for 12s · 3 tools · ↓ 1.2K tokens`.
 - Enter sends the prompt; Shift-Enter, Alt-Enter or Ctrl-J starts a new
   line. Up and Down past the first and last lines bring back the prompts
   sent before, kept in `~/.mh/history`. While the agent works, what you
@@ -77,7 +80,7 @@ whole runs it; on a part, it completes the one picked.
 | `/copy`             | Copy the last answer to the clipboard                                  |
 | `/export [path]`    | Write the conversation as Markdown, by default to `mh-<session>.md`    |
 | `/remember <text>`  | Add a line to the `AGENTS.md` of the project, or yours with `--global` |
-| `/status`           | Show the model, the session and the tokens used                        |
+| `/status`           | Show the model, the session, the context and the tokens used           |
 | `/help`             | Show the commands and the keys                                         |
 | `/quit`             | Leave `mh`                                                             |
 

@@ -4,6 +4,7 @@
 //! Text measured in terminal columns.
 
 use std::borrow::Cow;
+use std::fmt;
 
 use ratatui::text::Span;
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
@@ -136,4 +137,26 @@ pub fn expand_tabs(text: &str) -> Cow<'_, str> {
         }
     }
     Cow::Owned(out)
+}
+
+/// A count of tokens, in thousands or millions past them: `12.3K`.
+pub struct Tokens(pub u64);
+
+impl fmt::Display for Tokens {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let (tenth_unit, suffix) = if self.0 >= 1_000_000 {
+            (100_000, 'M')
+        } else if self.0 >= 1_000 {
+            (100, 'K')
+        } else {
+            return write!(f, "{}", self.0);
+        };
+        let tenths = self.0 / tenth_unit;
+        let (whole, frac) = (tenths / 10, tenths % 10);
+        if frac == 0 {
+            write!(f, "{whole}{suffix}")
+        } else {
+            write!(f, "{whole}.{frac}{suffix}")
+        }
+    }
 }

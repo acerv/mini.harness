@@ -12,7 +12,7 @@ use ratatui::text::{Line, Span};
 
 use crate::markdown::{self, Hanging};
 use crate::model::{Block, Conversation, Node, Output, Status, Step, Tool};
-use crate::text::{expand_tabs, wrap_spans};
+use crate::text::{Tokens, expand_tabs, wrap_spans};
 use crate::theme;
 
 /// Lines of a result shown until it is expanded.
@@ -328,6 +328,25 @@ impl Rows<'_> {
 pub fn expandable(tool: &Tool) -> bool {
     tool.status != Status::Running
         && (tool.output.len() > CROP_LINES || tool.calls.len() > CROP_CALLS)
+}
+
+/// How long work ran, the tools it called and the tokens the model wrote,
+/// when it ran a second or more: `Worked for 12s · 3 tools · ↓ 1.2K tokens`.
+pub fn summary(elapsed: Duration, tools: usize, tokens: u64) -> Option<String> {
+    let elapsed = format_elapsed(elapsed);
+    if elapsed.is_empty() {
+        return None;
+    }
+    let mut text = format!("Worked for {elapsed}");
+    match tools {
+        0 => {}
+        1 => text.push_str(" · 1 tool"),
+        n => text.push_str(&format!(" · {n} tools")),
+    }
+    if tokens > 0 {
+        text.push_str(&format!(" · ↓ {} tokens", Tokens(tokens)));
+    }
+    Some(text)
 }
 
 /// `elapsed` in seconds, or minutes and seconds, empty under a second.
