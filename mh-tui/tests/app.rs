@@ -443,3 +443,17 @@ fn shift_tab_turns_plan_mode_on_and_off_while_idle() {
     assert!(!screen.app.plan());
     assert!(!screen.screen().contains(" plan "));
 }
+
+#[test]
+fn a_line_after_a_bang_is_a_command_once_idle() {
+    let mut screen = Screen::new();
+    screen.typed("! ls -a");
+    assert!(screen.screen().contains("── shell ──"));
+    let action = screen.key(KeyCode::Enter, KeyModifiers::NONE);
+    assert_eq!(action, Action::Shell("ls -a".to_owned()));
+
+    screen.app.start_prompt("go");
+    screen.typed("!ls");
+    assert_eq!(screen.key(KeyCode::Enter, KeyModifiers::NONE), Action::None);
+    assert!(screen.screen().contains("❯ !ls"));
+}

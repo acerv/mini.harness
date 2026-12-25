@@ -20,6 +20,9 @@ screen. `--continue`, `--resume ID` and `--fork` open it on a session.
   asks for a skill. While the agent works, what you send waits under the activity
   line and joins the conversation before the next request to the model.
   What has not joined when the prompt ends goes back to the prompt.
+- `!command` runs a shell command as `bash` runs those of the model, and
+  shows it in the conversation; the model does not see it. It waits for
+  the prompt that runs to end.
 - Esc stops the prompt. Ctrl-C stops it too, clears the prompt when idle,
   and quits when the prompt is empty. Ctrl-D quits when the prompt is
   empty.

@@ -40,6 +40,8 @@ pub enum Action {
     None,
     /// Send this message.
     Submit(String),
+    /// Run this shell command, typed after `!`.
+    Shell(String),
     /// Answer the question of the agent with this.
     Answer(String),
     /// Stop the prompt that runs.
@@ -548,9 +550,14 @@ impl App {
             self.input.handle_key(key, self.history.entries());
             return Action::None;
         }
-        if self.input.text().trim().is_empty() {
+        let text = self.input.text();
+        let shell = text.trim_start().strip_prefix('!').map(str::trim);
+        // A command waits for the prompt that runs to end.
+        let wait = shell.is_some_and(|command| command.is_empty() || self.busy.is_some());
+        if text.trim().is_empty() || wait {
             return Action::None;
         }
+        let shell = shell.map(str::to_owned);
         let text = self.input.take();
         if let Err(err) = self.history.record(&text) {
             self.notice(&format!(
@@ -558,7 +565,10 @@ impl App {
             ));
         }
         self.follow = true;
-        Action::Submit(text)
+        match shell {
+            Some(command) => Action::Shell(command),
+            None => Action::Submit(text),
+        }
     }
 
     fn transcript_key(&mut self, code: KeyCode) {

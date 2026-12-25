@@ -11,7 +11,7 @@ use std::time::Duration;
 use mh_core::Thinking;
 use ratatui::Frame;
 use ratatui::layout::{Constraint, Layout, Position, Rect};
-use ratatui::style::Modifier;
+use ratatui::style::{Modifier, Style};
 use ratatui::text::{Line, Span, Text};
 use unicode_width::UnicodeWidthStr;
 
@@ -25,8 +25,6 @@ pub const SPINNER: [&str; 10] = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦"
 const PROMPT: &str = "❯ ";
 const HINT: &str = "Type a message…";
 const BUSY_HINT: &str = "Type a message to send while the agent works…";
-/// What the top rule says in plan mode.
-const PLAN_LABEL: &str = " plan ";
 
 const PLAN_HINT: &str = "Describe what to plan… (shift+tab to leave plan mode)";
 
@@ -97,6 +95,18 @@ impl Footer<'_> {
         rows.clamp(1, MAX_EDITOR_ROWS)
     }
 
+    /// What the top rule names, and its style: a command for the shell, or
+    /// plan mode.
+    fn mode(&self) -> Option<(&'static str, Style)> {
+        if self.ask.is_none() && self.input.text().trim_start().starts_with('!') {
+            Some((" shell ", theme::WARN))
+        } else if self.plan {
+            Some((" plan ", theme::PLAN))
+        } else {
+            None
+        }
+    }
+
     /// What the prompt edits, and what it shows while empty.
     fn editor(&self) -> (&Input, &'static str) {
         match self.ask {
@@ -148,8 +158,8 @@ impl Footer<'_> {
             };
             frame.render_widget(self.activity_line(a), row);
             theme::BORDER_BUSY
-        } else if self.plan {
-            theme::PLAN
+        } else if let Some((_, style)) = self.mode() {
+            style
         } else {
             theme::BORDER_IDLE
         };
@@ -157,18 +167,16 @@ impl Footer<'_> {
         frame.render_widget(Text::from(panel), above);
         let rule = Line::styled("─".repeat(width), border);
         frame.render_widget(rule.clone(), bottom);
-        if self.plan {
-            let label = vec![
-                Span::styled("──", border),
-                Span::styled(PLAN_LABEL, theme::PLAN.add_modifier(Modifier::BOLD)),
-                Span::styled(
-                    "─".repeat(width.saturating_sub(PLAN_LABEL.len() + 2)),
-                    border,
-                ),
-            ];
-            frame.render_widget(Line::from(label), top);
-        } else {
-            frame.render_widget(rule, top);
+        match self.mode() {
+            Some((label, style)) => {
+                let label = vec![
+                    Span::styled("──", border),
+                    Span::styled(label, style.add_modifier(Modifier::BOLD)),
+                    Span::styled("─".repeat(width.saturating_sub(label.len() + 2)), border),
+                ];
+                frame.render_widget(Line::from(label), top);
+            }
+            None => frame.render_widget(rule, top),
         }
         self.render_editor(frame, editor);
         frame.render_widget(self.status_line(width), status);

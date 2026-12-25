@@ -23,9 +23,10 @@ use std::process::ExitCode;
 use std::time::Duration;
 
 use mh_cli::{PromptSaver, PromptStats, Session, Setup, Signals};
-use mh_core::tools::Question;
-use mh_core::{Agent, Command, Error};
+use mh_core::tools::{BASH_TOOL, Question};
+use mh_core::{Agent, Command, Error, Steering};
 use ratatui::crossterm::event::Event;
+use serde_json::json;
 use tokio::sync::mpsc;
 use tokio::time::{MissedTickBehavior, interval};
 
@@ -38,12 +39,15 @@ use update::Update;
 /// How often the screen moves while the agent works, for the spinner.
 const TICK: Duration = Duration::from_millis(80);
 
+/// The id of the call that shows a command of the user.
+const SHELL_CALL: &str = "shell";
+
 /// Talk with the agent of `setup` until the user leaves or a signal
 /// comes.
-pub async fn run(setup: Setup, mut signals: Signals) -> Result<ExitCode, Error> {
+pub async fn run(setup: Setup, signals: Signals) -> Result<ExitCode, Error> {
     let Setup {
-        mut agent,
-        mut session,
+        agent,
+        session,
         diffs,
         commands,
         warnings,
@@ -62,7 +66,12 @@ pub async fn run(setup: Setup, mut signals: Signals) -> Result<ExitCode, Error> 
     };
     let history = mh_cli::config::history_path().map_or_else(History::default, History::load);
     let (asker, questions) = mpsc::unbounded_channel();
-    agent = agent.with_asker(asker);
+    let mut chat = Chat {
+        agent: agent.with_asker(asker),
+        session,
+        commands,
+        signals,
+    };
     let mut ui = Ui {
         screen: Screen::new()?,
         events: Events::spawn(),
@@ -72,19 +81,12 @@ pub async fn run(setup: Setup, mut signals: Signals) -> Result<ExitCode, Error> 
     loop {
         ui.draw()?;
         let action = tokio::select! {
-            _ = signals.recv() => Action::Quit,
+            _ = chat.signals.recv() => Action::Quit,
             event = ui.events.next() => ui.handle(event)?,
         };
         let quit = match action {
-            Action::Submit(text) => {
-                let prompt = Prompt {
-                    agent: &mut agent,
-                    session: session.as_mut(),
-                    commands: &commands,
-                    signals: &mut signals,
-                };
-                prompt.run(&mut ui, &text).await?
-            }
+            Action::Submit(text) => chat.prompt(&mut ui, &text).await?,
+            Action::Shell(command) => chat.shell(&mut ui, &command).await?,
             Action::Quit => true,
             Action::Answer(_) | Action::Cancel | Action::None => false,
         };
@@ -101,6 +103,14 @@ struct Ui {
     /// The questions of the agent.
     questions: mpsc::UnboundedReceiver<Question>,
     app: App,
+}
+
+/// How work driven by [`Ui::drive`] ended.
+struct Driven<T> {
+    /// What the work returned, `None` when it was stopped.
+    outcome: Option<T>,
+    /// Whether the user or a signal asked to quit.
+    quit: bool,
 }
 
 impl Ui {
@@ -129,106 +139,156 @@ impl Ui {
             }
         }
     }
-}
 
-/// What a prompt runs with.
-struct Prompt<'a> {
-    agent: &'a mut Agent,
-    session: Option<&'a mut Session>,
-    commands: &'a [Command],
-    signals: &'a mut Signals,
-}
-
-impl Prompt<'_> {
-    /// Run the prompt `text` while the screen stays live, and save it.
-    /// Returns whether the user or a signal asked to quit.
-    async fn run(self, ui: &mut Ui, text: &str) -> Result<bool, Error> {
-        let Prompt {
-            agent,
-            session,
-            commands,
-            signals,
-        } = self;
-        let expanded = mh_core::expand_command(commands, text);
-        agent.set_plan(ui.app.plan());
-        ui.app.start_prompt(text);
-        let mut saver = PromptSaver::new(session, agent.history());
-        let mut stats = PromptStats::default();
-        let steering = agent.steering();
-        let (tx, mut rx) = mpsc::unbounded_channel();
-        let mut quit = false;
-        let mut outcome = None;
+    /// Run `work` while the screen stays live and shows its `updates`,
+    /// until it ends, the user stops it, or `signals` come. The messages
+    /// sent meanwhile go to `steering`, and the questions of the agent get
+    /// the answers of the user.
+    async fn drive<T>(
+        &mut self,
+        signals: &mut Signals,
+        steering: &Steering,
+        mut updates: mpsc::UnboundedReceiver<Update>,
+        work: impl Future<Output = T>,
+    ) -> Result<Driven<T>, Error> {
+        tokio::pin!(work);
+        let mut ticker = interval(TICK);
+        ticker.set_missed_tick_behavior(MissedTickBehavior::Skip);
         let mut asked: Option<Question> = None;
-        {
-            let prompt = agent.prompt(expanded.as_deref().unwrap_or(text), |event| {
-                saver.on_event(&event);
-                stats.on_event(&event);
-                if let Some(update) = Update::from_event(event) {
-                    let _ = tx.send(update);
+        let mut driven = Driven {
+            outcome: None,
+            quit: false,
+        };
+        loop {
+            tokio::select! {
+                biased;
+                _ = signals.recv() => {
+                    driven.quit = true;
+                    break;
                 }
-            });
-            tokio::pin!(prompt);
-            let mut ticker = interval(TICK);
-            ticker.set_missed_tick_behavior(MissedTickBehavior::Skip);
-            loop {
-                tokio::select! {
-                    biased;
-                    _ = signals.recv() => {
-                        quit = true;
+                event = self.events.next() => match self.handle(event)? {
+                    Action::Cancel => break,
+                    Action::Quit => {
+                        driven.quit = true;
                         break;
                     }
-                    event = ui.events.next() => match ui.handle(event)? {
-                        Action::Cancel => break,
-                        Action::Quit => {
-                            quit = true;
-                            break;
-                        }
-                        Action::Submit(text) => {
-                            steering.push(text.clone());
-                            ui.app.queue(text);
-                        }
-                        Action::Answer(answer) => {
-                            if let Some(question) = asked.take() {
-                                question.answer(answer);
-                            }
-                        }
-                        Action::None => {}
-                    },
-                    Some(update) = rx.recv() => apply_all(update, &mut rx, &mut ui.app),
-                    // After the updates, so that its call shows first.
-                    Some(question) = ui.questions.recv() => {
-                        ui.app.ask(&question.text, &question.options);
-                        asked = Some(question);
+                    Action::Submit(text) => {
+                        steering.push(text.clone());
+                        self.app.queue(text);
                     }
-                    res = &mut prompt => {
-                        outcome = Some(res);
-                        break;
+                    Action::Answer(answer) => {
+                        if let Some(question) = asked.take() {
+                            question.answer(answer);
+                        }
                     }
-                    _ = ticker.tick() => {}
+                    Action::Shell(_) | Action::None => {}
+                },
+                Some(update) = updates.recv() => apply_all(update, &mut updates, &mut self.app),
+                // After the updates, so that its call shows first.
+                Some(question) = self.questions.recv() => {
+                    self.app.ask(&question.text, &question.options);
+                    asked = Some(question);
                 }
-                ui.draw()?;
+                outcome = &mut work => {
+                    driven.outcome = Some(outcome);
+                    break;
+                }
+                _ = ticker.tick() => {}
+            }
+            self.draw()?;
+        }
+        while let Ok(update) = updates.try_recv() {
+            self.app.apply(update);
+        }
+        // Those of stopped work stay unanswered.
+        while self.questions.try_recv().is_ok() {}
+        Ok(driven)
+    }
+
+    /// End the work that ran with `outcome`, `None` when it was stopped,
+    /// and put the messages of `steering` that did not join back in the
+    /// editor.
+    fn end(&mut self, outcome: Option<Result<(), String>>, steering: &Steering) {
+        match outcome {
+            Some(Ok(())) => self.app.end_prompt(None),
+            Some(Err(err)) => self.app.end_prompt(Some(&err)),
+            None => {
+                self.app.end_prompt(None);
+                self.app.notice("stopped");
             }
         }
-        while let Ok(update) = rx.try_recv() {
-            ui.app.apply(update);
-        }
-        // Those of a cancelled prompt stay unanswered.
-        while ui.questions.try_recv().is_ok() {}
+        self.app.restore_queued(steering.take());
+    }
+}
+
+/// The agent the user talks with, and what its prompts need.
+struct Chat {
+    agent: Agent,
+    session: Option<Session>,
+    commands: Vec<Command>,
+    signals: Signals,
+}
+
+impl Chat {
+    /// Run the prompt `text` while the screen stays live, and save it.
+    /// Returns whether the user or a signal asked to quit.
+    async fn prompt(&mut self, ui: &mut Ui, text: &str) -> Result<bool, Error> {
+        let agent = &mut self.agent;
+        let expanded = mh_core::expand_command(&self.commands, text);
+        agent.set_plan(ui.app.plan());
+        ui.app.start_prompt(text);
+        let mut saver = PromptSaver::new(self.session.as_mut(), agent.history());
+        let mut stats = PromptStats::default();
+        let steering = agent.steering();
+        let (tx, updates) = mpsc::unbounded_channel();
+        let prompt = agent.prompt(expanded.as_deref().unwrap_or(text), |event| {
+            saver.on_event(&event);
+            stats.on_event(&event);
+            if let Some(update) = Update::from_event(event) {
+                let _ = tx.send(update);
+            }
+        });
+        let driven = ui
+            .drive(&mut self.signals, &steering, updates, prompt)
+            .await?;
         if let Err(err) = saver.finish(agent.history(), stats.usage, stats.context) {
             ui.app
                 .notice(&format!("warning: could not save session: {err}"));
         }
-        match outcome {
-            Some(Ok(_)) => ui.app.end_prompt(None),
-            Some(Err(err)) => ui.app.end_prompt(Some(&err.to_string())),
-            None => {
-                ui.app.end_prompt(None);
-                ui.app.notice("stopped");
-            }
-        }
-        // The messages that did not join wait in the editor.
-        ui.app.restore_queued(steering.take());
-        Ok(quit)
+        let outcome = driven
+            .outcome
+            .map(|res| res.map(drop).map_err(|e| e.to_string()));
+        ui.end(outcome, &steering);
+        Ok(driven.quit)
+    }
+
+    /// Run the shell `command` the user typed after `!`, as `bash` runs it
+    /// for the model; nothing joins the conversation of the agent. Returns
+    /// whether the user or a signal asked to quit.
+    async fn shell(&mut self, ui: &mut Ui, command: &str) -> Result<bool, Error> {
+        ui.app.start_prompt(&format!("!{command}"));
+        let id = SHELL_CALL.to_owned();
+        ui.app.apply(Update::ToolCall {
+            id: id.clone(),
+            name: BASH_TOOL.to_owned(),
+            args: json!({ "command": command }),
+        });
+        let steering = self.agent.steering();
+        let (tx, updates) = mpsc::unbounded_channel();
+        let run = self.agent.run_command(command, |chunk| {
+            let _ = tx.send(Update::ToolOutput(chunk.to_owned()));
+        });
+        let driven = ui.drive(&mut self.signals, &steering, updates, run).await?;
+        let outcome = driven.outcome.map(|content| {
+            ui.app.apply(Update::ToolResult {
+                id,
+                content,
+                details: None,
+            });
+            Ok(())
+        });
+        ui.end(outcome, &steering);
+        Ok(driven.quit)
     }
 }
 
