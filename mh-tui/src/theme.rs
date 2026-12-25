@@ -78,6 +78,7 @@ pub const FAILURE: Style = Style::new().fg(ORANGE).add_modifier(Modifier::BOLD);
 pub const WARN: Style = Style::new().fg(YELLOW);
 pub const BORDER_IDLE: Style = Style::new().fg(FG_GUTTER);
 pub const BORDER_BUSY: Style = Style::new().fg(BLUE);
+pub const PLAN: Style = Style::new().fg(MAGENTA);
 pub const ADD: Style = Style::new().fg(GREEN1);
 pub const REMOVE: Style = Style::new().fg(RED);
 pub const ADD_LINE: Style = Style::new().bg(DIFF_ADD);

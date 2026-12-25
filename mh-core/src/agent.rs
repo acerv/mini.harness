@@ -793,6 +793,7 @@ const PLAN_REFUSAL: &str =
 fn allowed_in_plan(name: &str) -> bool {
     tools::is_read_only(name)
         || [
+            tools::ASK_TOOL,
             tools::TODO_TOOL,
             tools::FETCH_TOOL,
             tools::SEARCH_TOOL,

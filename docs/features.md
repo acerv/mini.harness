@@ -27,6 +27,10 @@ screen. `--continue`, `--resume ID` and `--fork` open it on a session.
   conversation, the arrows pick a call and Enter shows it whole; in the
   tree, Enter goes to the node picked and Space folds its turn. PageUp
   and PageDown scroll.
+- Shift-Tab turns plan mode on or off between prompts. In plan mode the
+  model looks around with the tools that change nothing, may ask you
+  questions, and answers with a plan; the others are refused. The first
+  prompt after it tells the model it may now change things.
 - A question of the model (`ask_user`), or a call waiting for your
   approval (the `ask` permission), shows over the prompt with its
   answers: pick one with the arrows and Enter, or type another.
@@ -294,5 +298,4 @@ These come with the terminal UI; `mh-core` already has what they need:
 - Slash commands and `/undo`.
 - Background commands of `bash`, such as a dev server kept running across
   prompts. `mh` exits after one prompt, which would stop them.
-- Plan mode, where the model only looks around and answers with a plan.
 - Model discovery across the configured providers, for a model picker.

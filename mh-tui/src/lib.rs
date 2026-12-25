@@ -150,6 +150,7 @@ impl Prompt<'_> {
             signals,
         } = self;
         let expanded = mh_core::expand_command(commands, text);
+        agent.set_plan(ui.app.plan());
         ui.app.start_prompt(text);
         let mut saver = PromptSaver::new(session, agent.history());
         let mut stats = PromptStats::default();

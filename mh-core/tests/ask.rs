@@ -115,10 +115,21 @@ async fn offered_only_with_an_asker() {
 
 #[tokio::test]
 async fn agent_sends_the_answer_to_the_model() {
+    answer_reaches_the_model(false).await;
+}
+
+#[tokio::test]
+async fn the_model_may_ask_in_plan_mode() {
+    answer_reaches_the_model(true).await;
+}
+
+/// A question of the model, in plan mode if `plan`, gets its answer.
+async fn answer_reaches_the_model(plan: bool) {
     let call = ("call_1", ASK_TOOL, json!({ "question": "Proceed?" }));
     let model = MockModel::start(vec![tool_calls(&[call]), text("ok")]).await;
     let (asker, mut questions) = mpsc::unbounded_channel::<Question>();
     let mut agent = Agent::with_client(model.client(), "test-model").with_asker(asker);
+    agent.set_plan(plan);
     let user = tokio::spawn(async move { questions.recv().await.unwrap().answer("yes") });
 
     let run = agent.prompt("go", |_| {});
@@ -127,6 +138,8 @@ async fn agent_sends_the_answer_to_the_model() {
         .expect("prompt hangs")
         .unwrap();
     assert_eq!(answer, "ok");
+    // Closes the questions, so that a question never asked fails.
+    drop(agent);
     user.await.unwrap();
 
     let messages = model.requests()[1]["messages"].as_array().unwrap().clone();

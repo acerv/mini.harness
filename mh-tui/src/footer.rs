@@ -11,6 +11,7 @@ use std::time::Duration;
 use mh_core::Thinking;
 use ratatui::Frame;
 use ratatui::layout::{Constraint, Layout, Position, Rect};
+use ratatui::style::Modifier;
 use ratatui::text::{Line, Span, Text};
 use unicode_width::UnicodeWidthStr;
 
@@ -24,6 +25,10 @@ pub const SPINNER: [&str; 10] = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦"
 const PROMPT: &str = "❯ ";
 const HINT: &str = "Type a message…";
 const BUSY_HINT: &str = "Type a message to send while the agent works…";
+/// What the top rule says in plan mode.
+const PLAN_LABEL: &str = " plan ";
+
+const PLAN_HINT: &str = "Describe what to plan… (shift+tab to leave plan mode)";
 
 /// Cells of the thinking effort gauge: one per level above off.
 const EFFORT_CELLS: usize = Thinking::ALL.len() - 2;
@@ -68,6 +73,8 @@ pub struct Footer<'a> {
     pub frame: usize,
     /// Whether the prompt has the cursor.
     pub cursor: bool,
+    /// Whether the agent only plans.
+    pub plan: bool,
     pub model: &'a str,
     pub thinking: Thinking,
     /// Tokens the last request sent, and the size to compact at.
@@ -95,6 +102,7 @@ impl Footer<'_> {
         match self.ask {
             Some(ask) => (&ask.answer, ask.hint()),
             None if self.activity.is_some() => (self.input, BUSY_HINT),
+            None if self.plan => (self.input, PLAN_HINT),
             None => (self.input, HINT),
         }
     }
@@ -140,14 +148,28 @@ impl Footer<'_> {
             };
             frame.render_widget(self.activity_line(a), row);
             theme::BORDER_BUSY
+        } else if self.plan {
+            theme::PLAN
         } else {
             theme::BORDER_IDLE
         };
         let width = usize::from(area.width);
         frame.render_widget(Text::from(panel), above);
         let rule = Line::styled("─".repeat(width), border);
-        frame.render_widget(rule.clone(), top);
-        frame.render_widget(rule, bottom);
+        frame.render_widget(rule.clone(), bottom);
+        if self.plan {
+            let label = vec![
+                Span::styled("──", border),
+                Span::styled(PLAN_LABEL, theme::PLAN.add_modifier(Modifier::BOLD)),
+                Span::styled(
+                    "─".repeat(width.saturating_sub(PLAN_LABEL.len() + 2)),
+                    border,
+                ),
+            ];
+            frame.render_widget(Line::from(label), top);
+        } else {
+            frame.render_widget(rule, top);
+        }
         self.render_editor(frame, editor);
         frame.render_widget(self.status_line(width), status);
         editor

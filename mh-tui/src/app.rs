@@ -102,6 +102,8 @@ pub struct App {
     history: History,
     /// The question of the agent waiting for an answer.
     ask: Option<Ask>,
+    /// Whether the next prompts are planned only.
+    plan: bool,
     /// Messages sent while the agent works, until they join.
     queued: Vec<String>,
     /// When the prompt that runs started.
@@ -144,6 +146,7 @@ impl App {
             input: Input::default(),
             history,
             ask: None,
+            plan: false,
             queued: Vec::new(),
             busy: None,
             scroll: 0,
@@ -180,6 +183,11 @@ impl App {
 
     pub fn expanded(&self) -> &HashSet<Block> {
         &self.expanded
+    }
+
+    /// Whether the agent only plans, changing nothing.
+    pub fn plan(&self) -> bool {
+        self.plan
     }
 
     pub fn focus(&self) -> Focus {
@@ -317,6 +325,7 @@ impl App {
         let footer = Footer {
             input: &self.input,
             ask: self.ask.as_ref(),
+            plan: self.plan,
             activity: self.activity(),
             queued: &self.queued,
             frame: spinner_frame,
@@ -508,6 +517,7 @@ impl App {
             KeyCode::Char('d') if ctrl && self.input.is_empty() => return Action::Quit,
             KeyCode::Char('o') if ctrl => self.toggle_all(),
             KeyCode::Tab => self.focus = self.focus.next(),
+            KeyCode::BackTab if self.busy.is_none() => self.plan = !self.plan,
             KeyCode::Esc if self.busy.is_some() => return Action::Cancel,
             KeyCode::Esc => {
                 self.selection = None;

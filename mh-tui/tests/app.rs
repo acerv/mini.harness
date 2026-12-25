@@ -425,3 +425,21 @@ fn a_question_takes_the_prompt_until_answered() {
     let action = screen.key(KeyCode::Enter, KeyModifiers::NONE);
     assert_eq!(action, Action::Answer("neither".to_owned()));
 }
+
+#[test]
+fn shift_tab_turns_plan_mode_on_and_off_while_idle() {
+    let mut screen = Screen::new();
+    screen.key(KeyCode::BackTab, KeyModifiers::SHIFT);
+    assert!(screen.app.plan());
+    let shown = screen.screen();
+    assert!(shown.contains("── plan ──"));
+    assert!(shown.contains("❯ Describe what to plan…"));
+
+    screen.app.start_prompt("go");
+    screen.key(KeyCode::BackTab, KeyModifiers::SHIFT);
+    assert!(screen.app.plan());
+    screen.app.end_prompt(None);
+    screen.key(KeyCode::BackTab, KeyModifiers::SHIFT);
+    assert!(!screen.app.plan());
+    assert!(!screen.screen().contains(" plan "));
+}

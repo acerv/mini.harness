@@ -73,7 +73,6 @@ variables replace `HARNESS_*`.
   (`--resume` without an ID).
 - Background `bash` commands: `mh-tools` has them, but `mh` exits after
   one prompt, which stops them, so it does not offer them.
-- Plan mode: `mh-core` has it, the TUI turns it on.
 - `--output-format json` and `stream`: the first version prints text.
 
 ## What stays
