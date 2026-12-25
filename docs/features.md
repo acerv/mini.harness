@@ -205,8 +205,10 @@ deny = ["web_search"]
   offered.
 - `allow`: the tool runs, which is the default.
 
-A tool in several lists gets the strictest, and an unknown tool name is an
-error. For other permissions in one run, such as a script that must not
+`*` names every tool, but `ask = ["*"]` leaves out `ask_user`. A tool in
+several lists follows `allow`, then `deny`, so `deny = ["*"]` with
+`allow = ["read", "grep"]` gives these two only. An unknown tool name is
+an error. For other permissions in one run, such as a script that must not
 run commands, give another file with `--config`.
 
 This is a convenience, not a boundary: `mh` has no sandbox, and a command

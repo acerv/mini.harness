@@ -34,6 +34,9 @@ const TOOLS: &[&str] = &[
     tools::SKILL_TOOL,
 ];
 
+/// The name of every tool in the lists of [`Permissions::from_lists`].
+const ALL_TOOLS: &str = "*";
+
 /// Answers offered to the user for a call waiting for approval.
 const YES: &str = "Yes";
 const ALWAYS: &str = "Always in this session";
@@ -78,6 +81,34 @@ impl Permissions {
         }
         self.rules.insert(tool.to_owned(), permission);
         Ok(())
+    }
+
+    /// The permissions the lists of tool names give, `*` naming them all
+    /// (but `ask_user` in `ask`). The tools `allow` names run, those
+    /// `deny` names are not offered, and those `ask` names wait for an
+    /// approval; a tool in none runs. An unknown name is an error.
+    pub fn from_lists(allow: &[String], ask: &[String], deny: &[String]) -> Result<Self, String> {
+        let mut permissions = Self::default();
+        for name in allow.iter().chain(ask).chain(deny) {
+            if name != ALL_TOOLS && !TOOLS.contains(&name.as_str()) {
+                return Err(format!("unknown tool `{name}`"));
+            }
+        }
+        let names = |list: &[String], tool: &str| list.iter().any(|name| name == tool);
+        for &tool in TOOLS {
+            let named = |list: &[String]| names(list, tool) || names(list, ALL_TOOLS);
+            let permission = if named(allow) {
+                continue;
+            } else if named(deny) {
+                Permission::Deny
+            } else if names(ask, tool) || (names(ask, ALL_TOOLS) && tool != tools::ASK_TOOL) {
+                Permission::Ask
+            } else {
+                continue;
+            };
+            permissions.set(tool, permission)?;
+        }
+        Ok(permissions)
     }
 
     /// Whether every tool is allowed.

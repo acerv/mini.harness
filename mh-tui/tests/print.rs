@@ -392,9 +392,9 @@ fn schema_with_an_unknown_keyword_is_refused() {
 fn tools_denied_or_needing_an_approval_are_not_offered() {
     let cwd = tempdir();
     let config = cwd.path().join("config.toml");
-    // A tool in several lists gets the strictest.
-    let permissions = "[permissions]\nallow = [\"edit\", \"ls\"]\n\
-                       ask = [\"bash\", \"edit\"]\ndeny = [\"write\"]\n";
+    // `deny` wins over `ask`, and `allow` over both.
+    let permissions = "[permissions]\nallow = [\"ls\", \"grep\"]\n\
+                       ask = [\"*\"]\ndeny = [\"write\", \"grep\"]\n";
     std::fs::write(&config, permissions).unwrap();
     let config = config.to_str().unwrap();
     let args = ["--no-session", "--config", config, "hello"];
@@ -409,6 +409,7 @@ fn tools_denied_or_needing_an_approval_are_not_offered() {
         ("write", false),
         ("edit", false),
         ("ls", true),
+        ("grep", true),
     ] {
         assert_eq!(
             names.iter().any(|name| name == tool),

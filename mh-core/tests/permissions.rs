@@ -162,3 +162,13 @@ fn refuses_rules_that_make_no_sense() {
     assert!(permissions.set(ASK_TOOL, Permission::Ask).is_err());
     assert!(permissions.set(ASK_TOOL, Permission::Deny).is_ok());
 }
+
+#[test]
+fn lists_refuse_unknown_names_but_the_star() {
+    let list = |names: &[&str]| names.iter().map(|&n| n.to_owned()).collect::<Vec<_>>();
+    let err = Permissions::from_lists(&[], &list(&["*", "shell"]), &[]).unwrap_err();
+    assert_eq!(err, "unknown tool `shell`");
+    // Every tool may wait for an approval, but `ask_user`.
+    assert!(Permissions::from_lists(&[], &list(&["*"]), &[]).is_ok());
+    assert!(Permissions::from_lists(&[], &list(&[ASK_TOOL]), &[]).is_err());
+}

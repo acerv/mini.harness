@@ -42,8 +42,8 @@ mh --config ~/.mh/review.toml "review the last commit"
 | `permissions.ask`             | Tools that wait for an approval; not offered without a terminal UI                             | none            |
 | `permissions.deny`            | Tools the model does not get                                                                   | none            |
 
-A tool in several `[permissions]` lists gets the strictest: see
-[Permissions](features.md#permissions). `web_hosts` limits `web_fetch`
+`*` names every tool, and a tool in several lists follows `allow`,
+then `deny`: see [Permissions](features.md#permissions). `web_hosts` limits `web_fetch`
 only, not `web_search` nor the commands of `bash`.
 
 ## Command-line options

@@ -39,7 +39,7 @@
 use std::io::{ErrorKind, Write};
 use std::path::{Path, PathBuf};
 
-use mh_core::{Error, Permission, Permissions, Thinking};
+use mh_core::{Error, Permissions, Thinking};
 use serde::{Deserialize, Serialize};
 
 /// Environment variable naming the config file, like `--config`.
@@ -95,8 +95,8 @@ pub struct GenericConfig {
     pub pass_env: Vec<String>,
 }
 
-/// The `[permissions]` section: tools by name. A tool in several lists
-/// gets the strictest.
+/// The `[permissions]` section: tools by name, `*` for all of them. See
+/// [`Permissions::from_lists`].
 #[derive(Debug, Default, Deserialize, Serialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct PermissionsConfig {
@@ -111,18 +111,7 @@ pub struct PermissionsConfig {
 impl PermissionsConfig {
     /// The permission of each tool; an unknown tool is an error.
     pub fn permissions(&self) -> Result<Permissions, Error> {
-        let mut permissions = Permissions::default();
-        // From the loosest, so that the strictest is set last.
-        for (tools, permission) in [
-            (&self.allow, Permission::Allow),
-            (&self.ask, Permission::Ask),
-            (&self.deny, Permission::Deny),
-        ] {
-            for tool in tools {
-                permissions.set(tool, permission)?;
-            }
-        }
-        Ok(permissions)
+        Ok(Permissions::from_lists(&self.allow, &self.ask, &self.deny)?)
     }
 }
 
