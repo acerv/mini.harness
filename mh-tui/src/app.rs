@@ -204,6 +204,8 @@ pub struct App {
     bell: Option<&'static str>,
     /// The search in the conversation, while open.
     search: Option<Search>,
+    /// Whether the colors are those of a light terminal.
+    light: bool,
 }
 
 impl App {
@@ -253,6 +255,7 @@ impl App {
             notify: false,
             bell: None,
             search: None,
+            light: false,
         }
     }
 
@@ -372,6 +375,11 @@ impl App {
     /// Ring the bell when a long prompt ends or asks a question.
     pub fn set_notify(&mut self, notify: bool) {
         self.notify = notify;
+    }
+
+    /// Draw with the colors of a light terminal.
+    pub fn set_light(&mut self, light: bool) {
+        self.light = light;
     }
 
     /// Why the bell is due, if it is, clearing it.
@@ -616,6 +624,9 @@ impl App {
         self.draw_tree(frame);
         // Last, as it tells what the search found.
         self.input_area = self.footer().render(frame, bottom);
+        if self.light {
+            theme::to_day(frame.buffer_mut());
+        }
     }
 
     /// The side bar in `side`: its border, the plan at its top, and the

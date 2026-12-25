@@ -51,10 +51,10 @@ variables replace `HARNESS_*`.
   `--max-processes`, `--tmp-size`, `--max-memory`, and the `[sandbox]`
   section.
 - Options of the TUI, until it comes: `-p`/`--print`, `--output-format`,
-  `--background-commands`, `--theme`, `--code-theme`.
+  `--background-commands`, `--code-theme`.
 - Options that repeat a config key, but `--model` and `--thinking`:
   `--auto-compact-tokens`, `--web-host`, `--searxng-url`, `--pass-env`,
-  `--notify`, `--allow-tool`, `--ask-tool`, `--deny-tool`, and the variables
+  `--notify`, `--theme`, `--allow-tool`, `--ask-tool`, `--deny-tool`, and the variables
   `MH_THINKING` and `MH_AUTO_COMPACT_TOKENS`. They rarely change from one
   run to the next, and `--config` picks another file when they do.
 - Refusing to run as root, and gating the web tools behind `--network`:
@@ -73,7 +73,6 @@ variables replace `HARNESS_*`.
 
 ## What waits for the TUI
 
-- Themes.
 - `--output-format json` and `stream`: the first version prints text.
 
 ## What stays

@@ -274,6 +274,8 @@ pub struct Setup {
     pub agents: Vec<PathBuf>,
     /// Whether to ring the bell when a long prompt ends or asks.
     pub notify: bool,
+    /// The colors of the terminal UI.
+    pub theme: config::Theme,
 }
 
 async fn run(
@@ -397,6 +399,7 @@ fn setup(args: &Args, config: &Config, cwd: &Path, interactive: bool) -> Result<
         credential,
         agents,
         notify: config.generic.notify,
+        theme: config.generic.theme.unwrap_or_default(),
     })
 }
 

@@ -41,6 +41,9 @@ show it in the conversation.
 - The terminal title tells what the agent does (`mh: Thinking`,
   `mh: Running`, `mh: Question`), and is `mh` when idle. The title from
   before comes back on exit, in the terminals that keep it.
+- The colors are those of Tokyo Night, whatever the colors of the
+  terminal; `theme = "light"` in the config file picks its Day variant,
+  for a light terminal.
 - With `notify = true` in the config file, `mh` rings the terminal bell
   when a prompt that ran for 10 seconds or more ends or asks a question.
   Terminals that take OSC 777 (foot, Ghostty, WezTerm, …) also show a

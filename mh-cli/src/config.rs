@@ -24,6 +24,8 @@
 //! # Ring the terminal bell when a prompt that ran for 10 seconds or more
 //! # ends or asks a question.
 //! notify = false
+//! # Colors of the terminal UI: "dark" or "light".
+//! theme = "dark"
 //!
 //! [permissions]
 //! # Tools that run without asking, even when listed below; all of them
@@ -103,6 +105,18 @@ pub struct GenericConfig {
     /// Ring the bell when a long prompt ends or asks a question.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub notify: bool,
+    /// Colors of the terminal UI.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub theme: Option<Theme>,
+}
+
+/// The colors of the terminal UI, for a dark or a light terminal.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Theme {
+    #[default]
+    Dark,
+    Light,
 }
 
 /// The `[permissions]` section: tools by name, `*` for all of them. See

@@ -419,6 +419,19 @@ fn the_bell_rings_when_a_long_prompt_needs_the_user() {
 }
 
 #[test]
+fn the_light_theme_draws_with_the_day_colors() {
+    let mut screen = Screen::new();
+    let bg = |screen: &Screen, x, y| screen.terminal.backend().buffer()[(x, y)].bg;
+    let tree = screen.app.tree();
+    assert_eq!(bg(&screen, 0, 0), Color::from_u32(0x1a1b26));
+    assert_eq!(bg(&screen, tree.x, tree.y), Color::from_u32(0x16161e));
+    screen.app.set_light(true);
+    screen.draw();
+    assert_eq!(bg(&screen, 0, 0), Color::from_u32(0xe1e2e7));
+    assert_eq!(bg(&screen, tree.x, tree.y), Color::from_u32(0xd0d5e3));
+}
+
+#[test]
 fn ctrl_f_searches_the_conversation() {
     let mut screen = Screen::new();
     screen.typed("draft");

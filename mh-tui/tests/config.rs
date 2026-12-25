@@ -197,6 +197,18 @@ fn wrong_model_and_thinking_are_rejected() {
 }
 
 #[test]
+fn notify_and_theme_are_accepted_and_validated() {
+    let home = tempdir();
+    write_default(home.path(), "[generic]\nnotify = true\ntheme = \"light\"\n");
+    assert!(read_config(&run_cli(home.path(), &[])));
+
+    write_default(home.path(), "[generic]\ntheme = \"pink\"\n");
+    let out = run_cli(home.path(), &[]);
+    assert!(!read_config(&out));
+    assert!(stderr(&out).contains("pink"), "{}", stderr(&out));
+}
+
+#[test]
 fn web_hosts_are_accepted_and_validated() {
     let home = tempdir();
     write_default(home.path(), "[generic]\nweb_hosts = [\"docs.rs\"]\n");

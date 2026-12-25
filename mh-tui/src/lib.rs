@@ -31,6 +31,7 @@ pub mod update;
 use std::process::ExitCode;
 use std::time::Duration;
 
+use mh_cli::config::Theme;
 use mh_cli::{Session, Setup, Signals};
 use mh_core::tools::Question;
 use mh_core::{Error, Steering};
@@ -64,6 +65,7 @@ pub async fn run(setup: Setup, signals: Signals) -> Result<ExitCode, Error> {
         credential,
         agents,
         notify,
+        theme,
     } = setup;
     let cwd = std::env::current_dir()?;
     let mut conversation = Conversation::default();
@@ -108,6 +110,7 @@ pub async fn run(setup: Setup, signals: Signals) -> Result<ExitCode, Error> {
     };
     ui.app.set_info(info);
     ui.app.set_notify(notify);
+    ui.app.set_light(theme == Theme::Light);
     ui.app.complete_files_in(cwd);
     ui.app.complete_custom(&chat.commands, chat.agent.skills());
     ui.draw()?;

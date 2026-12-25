@@ -2,8 +2,11 @@
 // Copyright (C) 2026 Andrea Cervesato <andrea.cervesato@linux.dev>
 
 //! The colors of the UI: Tokyo Night, its backgrounds included, so that
-//! it looks the same whatever the colors of the terminal.
+//! it looks the same whatever the colors of the terminal. The styles are
+//! those of the night variant; [`to_day`] turns a drawn screen into the
+//! day variant, for light terminals.
 
+use ratatui::buffer::Buffer;
 use ratatui::style::{Color, Modifier, Style};
 
 use crate::model::Status;
@@ -57,6 +60,44 @@ mod palette {
 }
 
 use palette::*;
+
+/// The colors of the day variant that replace those of the night one.
+const DAY: [(Color, Color); 21] = [
+    (BG, Color::from_u32(0xe1e2e7)),
+    (BG_DARK, Color::from_u32(0xd0d5e3)),
+    (BG_HIGHLIGHT, Color::from_u32(0xc4c8da)),
+    (BG_VISUAL, Color::from_u32(0xb7c1e3)),
+    (BG_SEARCH, Color::from_u32(0x7890dd)),
+    (FG, Color::from_u32(0x3760bf)),
+    (FG_DARK, Color::from_u32(0x6172b0)),
+    (FG_GUTTER, Color::from_u32(0xa8aecb)),
+    (COMMENT, Color::from_u32(0x848cb5)),
+    (DARK5, Color::from_u32(0x68709a)),
+    (BLUE, Color::from_u32(0x2e7de9)),
+    (CYAN, Color::from_u32(0x007197)),
+    (MAGENTA, Color::from_u32(0x9854f1)),
+    (PURPLE, Color::from_u32(0x7847bd)),
+    (GREEN, Color::from_u32(0x587539)),
+    (RED, Color::from_u32(0xf52a65)),
+    (GREEN1, Color::from_u32(0x387068)),
+    (ORANGE, Color::from_u32(0xb15c00)),
+    (YELLOW, Color::from_u32(0x8c6c3e)),
+    (DIFF_ADD, Color::from_u32(0xb7ced5)),
+    (DIFF_DELETE, Color::from_u32(0xdababe)),
+];
+
+/// Turn the colors of the night variant in `buffer` into those of the day
+/// variant.
+pub fn to_day(buffer: &mut Buffer) {
+    let day = |color: Color| {
+        let found = DAY.iter().find(|(night, _)| *night == color);
+        found.map_or(color, |&(_, day)| day)
+    };
+    for cell in &mut buffer.content {
+        cell.fg = day(cell.fg);
+        cell.bg = day(cell.bg);
+    }
+}
 
 /// The base of the transcript and the footer.
 pub const BASE: Style = Style::new().fg(FG).bg(BG);
