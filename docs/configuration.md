@@ -63,15 +63,15 @@ only, not `web_search` nor the commands of `bash`.
 | `--install-skills`                      | Install the bundled skills in `~/.mh/skills`, or update the ones you did not change, then exit  |
 
 `--model` and `--thinking` win over the config file. A resumed session
-keeps its own model and thinking effort, unless `--model` (or `MH_MODEL`)
-or `--thinking` names another.
+keeps its own model and thinking effort, unless `--model` or
+`--thinking` names another.
 
 ## Environment variables
 
-| Variable    | What it does                                        |
-| ----------- | --------------------------------------------------- |
-| `MH_MODEL`  | Model to use, like `--model`, which wins over it    |
-| `MH_CONFIG` | Config file to read, like `--config`; it must exist |
+| Variable    | What it does                                                                        |
+| ----------- | ----------------------------------------------------------------------------------- |
+| `MH_MODEL`  | Model of a new session, like `--model`, which wins over it; it wins over the config |
+| `MH_CONFIG` | Config file to read, like `--config`; it must exist                                 |
 
 ## Environment of commands
 

@@ -22,10 +22,12 @@ pub fn tempdir() -> TempDir {
     tempfile::tempdir().unwrap()
 }
 
-/// `mh` with `home` as `$HOME`, away from the config of the user.
+/// `mh` with `home` as `$HOME`, away from the settings of the user.
 pub fn mh(home: &Path) -> Command {
     let mut cmd = Command::new(env!("CARGO_BIN_EXE_mh"));
-    cmd.env("HOME", home).env_remove("MH_CONFIG");
+    cmd.env("HOME", home)
+        .env_remove("MH_CONFIG")
+        .env_remove("MH_MODEL");
     cmd
 }
 

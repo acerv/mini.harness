@@ -5,7 +5,7 @@
 //!
 //! ```toml
 //! [generic]
-//! # Model when `--model` / `MH_MODEL` is not set.
+//! # Model of a new session when neither `--model` nor `MH_MODEL` is set.
 //! model = "deepseek-chat"
 //! # Thinking effort when `--thinking` is not set: "default", "off",
 //! # "low", "medium", "high", "xhigh", or "max".
@@ -23,7 +23,8 @@
 //! pass_env = ["CC", "CFLAGS"]
 //!
 //! [permissions]
-//! # Tools that run without asking: all of them, unless listed below.
+//! # Tools that run without asking, even when listed below; all of them
+//! # run unless listed below. `*` names every tool.
 //! allow = ["read", "ls", "find", "grep"]
 //! # Tools whose calls wait for you to approve them; not offered when
 //! # there is no terminal UI to ask in.
@@ -44,6 +45,9 @@ use serde::{Deserialize, Serialize};
 
 /// Environment variable naming the config file, like `--config`.
 pub const ENV: &str = "MH_CONFIG";
+
+/// Environment variable naming the model of a new session, like `--model`.
+pub const MODEL_ENV: &str = "MH_MODEL";
 
 /// Model used when neither `--model`, `MH_MODEL` nor the config file
 /// names one.
@@ -76,7 +80,7 @@ impl Default for Config {
 #[derive(Debug, Default, Deserialize, Serialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct GenericConfig {
-    /// Model when `--model` / `MH_MODEL` is not set.
+    /// Model of a new session when neither `--model` nor `MH_MODEL` is set.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub model: Option<String>,
     /// Thinking effort when `--thinking` is not set (`default`, `off`,

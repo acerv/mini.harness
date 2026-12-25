@@ -280,6 +280,28 @@ fn continue_goes_on_with_the_last_session() {
     assert_eq!(session_files(&home).len(), 1);
 }
 
+/// The model `mh` asks for when run with `args` in `cwd`, `MH_MODEL`
+/// naming `env_model`.
+fn model_asked(home: &TempDir, cwd: &TempDir, env_model: &str, args: &[&str]) -> Value {
+    let (port, server) = start_mock(vec![text("done")]);
+    let out = mock_env(&mut mh(home.path()), port)
+        .env("MH_MODEL", format!("genai_1::{env_model}"))
+        .args(args)
+        .current_dir(cwd.path())
+        .stdin(Stdio::null())
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{out:?}");
+    server.join().unwrap()[0]["model"].clone()
+}
+
+#[test]
+fn mh_model_names_the_model_of_new_sessions_only() {
+    let (home, cwd) = (tempdir(), tempdir());
+    assert_eq!(model_asked(&home, &cwd, "first", &["hi"]), "first");
+    assert_eq!(model_asked(&home, &cwd, "other", &["-c", "hi"]), "first");
+}
+
 #[test]
 fn fork_goes_on_in_a_copy_of_the_session() {
     let (home, cwd) = (tempdir(), tempdir());

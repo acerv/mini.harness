@@ -126,8 +126,8 @@ no answer passes a rule nobody checked. The schema file is at most
   session), so long ones stay small enough to resume.
 - `--continue` goes on with the latest session of the folder,
   `--resume ID` with any of them. A resumed session keeps its model and
-  thinking effort, unless `--model` (or `MH_MODEL`) or `--thinking` asks
-  for another.
+  thinking effort, unless `--model` or `--thinking` asks for another;
+  `MH_MODEL` applies to new sessions only.
 - `--fork` goes on in a copy of the session, so you can try another
   direction: the session it copies stays as it was. Only the conversation
   is copied, not the files.

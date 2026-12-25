@@ -51,7 +51,7 @@ const MAX_SCHEMA_BYTES: u64 = 256 << 10;
 #[command(version)]
 struct Args {
     /// Model to use; its name picks the provider [default: deepseek-chat]
-    #[arg(long, env = "MH_MODEL")]
+    #[arg(long)]
     model: Option<String>,
 
     /// Thinking effort: default, off, low, medium, high, xhigh, max
@@ -449,9 +449,9 @@ struct Opened {
 }
 
 /// Open the session `args` ask for in `cwd`: the last one, the one named,
-/// or a new one using `defaults` for what `args` do not name. A resumed
-/// session keeps its own model and thinking effort unless `args` name
-/// others.
+/// or a new one using `MH_MODEL` and `defaults` for what `args` do not
+/// name. A resumed session keeps its own model and thinking effort unless
+/// `args` name others.
 fn open_session(args: &Args, cwd: &Path, defaults: &GenericConfig) -> Result<Opened, Error> {
     let store = (!args.no_session)
         .then(config::sessions_dir)
@@ -469,10 +469,11 @@ fn open_session(args: &Args, cwd: &Path, defaults: &GenericConfig) -> Result<Ope
         let data = store.load(query)?;
         return open_loaded_session(store, data, args, defaults);
     }
-    let model = (args.model.as_deref())
-        .or(defaults.model.as_deref())
-        .unwrap_or(config::DEFAULT_MODEL)
-        .to_owned();
+    let env_model = std::env::var(config::MODEL_ENV).ok();
+    let model = (args.model.clone())
+        .or(env_model.filter(|model| !model.is_empty()))
+        .or_else(|| defaults.model.clone())
+        .unwrap_or_else(|| config::DEFAULT_MODEL.to_owned());
     let thinking = args.thinking.or(defaults.thinking).unwrap_or_default();
     Ok(Opened {
         session: store.map(|store| {
