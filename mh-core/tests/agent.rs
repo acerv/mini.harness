@@ -179,6 +179,8 @@ async fn tool_call_round_trip() {
                 Event::Text(text) => format!("text {text}"),
                 Event::ToolCall(call) => format!("call {}", call.fn_name),
                 Event::ToolOutput(chunk) => format!("out {}", chunk.trim_end()),
+                Event::TaskCall { task, call } => format!("{task} call {}", call.fn_name),
+                Event::TaskResult { task, result } => format!("{task} result {}", result.call_id),
                 Event::ToolResult(resp, _) => format!("result {}", resp.call_id),
                 Event::Retry { reason, .. } => format!("retry {reason}"),
                 Event::Compacting { context_tokens } => format!("compacting {context_tokens}"),
@@ -849,7 +851,7 @@ fn system_prompt_includes_context_and_truncates_large_agents_file() {
 }
 
 #[tokio::test]
-async fn parallel_read_only_calls_preserve_paired_events_and_order() {
+async fn parallel_read_only_calls_are_told_before_they_run_in_order() {
     let dir = tempfile::tempdir().unwrap();
     std::fs::write(dir.path().join("a.txt"), "alpha\n").unwrap();
     std::fs::write(dir.path().join("b.txt"), "beta\n").unwrap();
@@ -885,7 +887,7 @@ async fn parallel_read_only_calls_preserve_paired_events_and_order() {
     assert_eq!(
         events,
         vec![
-            "call:c1", "res:c1", "call:c2", "res:c2", "call:c3", "res:c3", "call:c4", "res:c4",
+            "call:c1", "call:c2", "res:c1", "res:c2", "call:c3", "res:c3", "call:c4", "res:c4",
         ]
     );
     // `c4` ran after `c3` (mutating boundary), so it observed the newly written file.

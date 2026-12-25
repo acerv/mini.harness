@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 use genai::chat::{ChatMessage, ChatRole, ContentPart};
 use mh_cli::{TRUNCATED_NOTICE, printable, pruned_notice, retry_notice};
 use mh_core::ToolDetails;
-use mh_core::tools::{Diff, FIND_TOOL, GREP_TOOL, LS_TOOL, READ_TOOL};
+use mh_core::tools::{Diff, FIND_TOOL, GREP_TOOL, LS_TOOL, READ_TOOL, TODO_TOOL, Todo, TodoTool};
 use serde_json::Value;
 use unicode_width::UnicodeWidthStr;
 
@@ -65,6 +65,8 @@ pub struct Tool {
     pub output: Vec<Output>,
     /// The line of live output being written.
     live: String,
+    /// The calls the subagent of a `task` call made, in order.
+    pub calls: Vec<Tool>,
 }
 
 impl Tool {
@@ -78,6 +80,7 @@ impl Tool {
             elapsed: Duration::ZERO,
             output: Vec::new(),
             live: String::new(),
+            calls: Vec::new(),
         }
     }
 
@@ -128,6 +131,9 @@ impl Tool {
             self.status = Status::Interrupted;
             self.started = None;
             self.live.clear();
+        }
+        for call in &mut self.calls {
+            call.interrupt();
         }
     }
 }
@@ -233,12 +239,24 @@ pub struct Node {
     pub step: Option<usize>,
 }
 
+/// Where the conversation goes on as a copy of another session.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Fork {
+    /// The first turn of the copy.
+    pub turn: usize,
+    /// The id of the session copied.
+    pub from: String,
+}
+
 /// The conversation, and what is under way in it.
 #[derive(Debug, Default)]
 pub struct Conversation {
     /// What the user should know before the first prompt.
     pub intro: Vec<String>,
     pub turns: Vec<Turn>,
+    /// The plan of the last `todo` call that went through.
+    pub plan: Vec<Todo>,
+    pub fork: Option<Fork>,
     /// When the model started thinking, while it does.
     thinking: Option<Instant>,
     /// Whether the last text step is still being written.
@@ -256,6 +274,14 @@ impl Conversation {
         self.turns.push(Turn {
             prompt: printable(prompt).into_owned(),
             steps: Vec::new(),
+        });
+    }
+
+    /// The turns from now on are of a copy of the session `from`.
+    pub fn fork(&mut self, from: &str) {
+        self.fork = Some(Fork {
+            turn: self.turns.len(),
+            from: from.to_owned(),
         });
     }
 
@@ -380,8 +406,29 @@ impl Conversation {
                 content,
                 details,
             } => {
-                if let Some(tool) = self.running().into_iter().find(|t| t.id == id) {
-                    tool.finish(&content, details.as_ref());
+                let Some(tool) = self.running_call(&id) else {
+                    return;
+                };
+                tool.finish(&content, details.as_ref());
+                if let (Status::Done, Some(ToolDetails::Todo(plan))) = (tool.status, details) {
+                    self.plan = plan;
+                }
+            }
+            Update::TaskCall {
+                task,
+                id,
+                name,
+                args,
+            } => {
+                if let Some(task) = self.running_call(&task) {
+                    task.calls.push(Tool::new(id, name, &args));
+                }
+            }
+            Update::TaskResult { task, id, content } => {
+                let calls = self.running_call(&task).map(|t| &mut t.calls);
+                let running = |c: &&mut Tool| c.id == id && c.status == Status::Running;
+                if let Some(call) = calls.into_iter().flatten().find(running) {
+                    call.finish(&content, None);
                 }
             }
             Update::Compacting(tokens) => {
@@ -414,6 +461,11 @@ impl Conversation {
             .collect()
     }
 
+    /// The call `id` of the last turn, while it runs.
+    fn running_call(&mut self, id: &str) -> Option<&mut Tool> {
+        self.running().into_iter().find(|t| t.id == id)
+    }
+
     /// Mark what was under way as stopped.
     pub fn interrupt(&mut self) {
         self.end_thought();
@@ -425,9 +477,22 @@ impl Conversation {
     }
 
     /// Show the conversation `messages` held before, with the changes its
-    /// `edit` calls made, by call id.
-    pub fn restore(&mut self, messages: &[ChatMessage], diffs: &HashMap<String, Diff>) {
-        for msg in messages {
+    /// `edit` calls made, by call id, and the session it is a copy of with
+    /// the messages copied, if `fork`.
+    pub fn restore(
+        &mut self,
+        messages: &[ChatMessage],
+        diffs: &HashMap<String, Diff>,
+        fork: Option<(&str, usize)>,
+    ) {
+        let mark_fork = |conversation: &mut Self, at| match fork {
+            Some((from, copied)) if copied == at => conversation.fork(from),
+            _ => {}
+        };
+        // The plans of the `todo` calls, by call id.
+        let mut plans = HashMap::new();
+        for (i, msg) in messages.iter().enumerate() {
+            mark_fork(self, i);
             match msg.role {
                 // What the user typed, without the files and notes added.
                 ChatRole::User => {
@@ -441,18 +506,29 @@ impl Conversation {
                             ContentPart::Text(text) if !text.trim().is_empty() => {
                                 self.apply(Update::Text(text.clone()));
                             }
-                            ContentPart::ToolCall(call) => self.apply(Update::ToolCall {
-                                id: call.call_id.clone(),
-                                name: call.fn_name.clone(),
-                                args: call.fn_arguments.clone(),
-                            }),
+                            ContentPart::ToolCall(call) => {
+                                if call.fn_name == TODO_TOOL
+                                    && let Ok(todo) = serde_json::from_value::<TodoTool>(
+                                        call.fn_arguments.clone(),
+                                    )
+                                {
+                                    plans.insert(call.call_id.clone(), todo.todos);
+                                }
+                                self.apply(Update::ToolCall {
+                                    id: call.call_id.clone(),
+                                    name: call.fn_name.clone(),
+                                    args: call.fn_arguments.clone(),
+                                });
+                            }
                             _ => {}
                         }
                     }
                 }
                 ChatRole::Tool => {
                     for resp in msg.content.tool_responses() {
-                        let details = diffs.get(&resp.call_id).cloned().map(ToolDetails::Edit);
+                        let id = &resp.call_id;
+                        let details = (diffs.get(id).cloned().map(ToolDetails::Edit))
+                            .or_else(|| plans.remove(id).map(ToolDetails::Todo));
                         self.apply(Update::ToolResult {
                             id: resp.call_id.clone(),
                             content: resp.content.clone(),
@@ -463,6 +539,7 @@ impl Conversation {
                 ChatRole::System => {}
             }
         }
+        mark_fork(self, messages.len());
         self.interrupt();
     }
 }

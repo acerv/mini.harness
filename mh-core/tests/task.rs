@@ -87,13 +87,19 @@ async fn subagent_works_in_its_own_conversation_and_answers() {
     .await;
     let mut agent = agent(&model, dir.path());
 
-    let mut output = String::new();
+    let mut seen = Vec::new();
     let mut texts = Vec::new();
     let mut main = TokenUsage::default();
     let mut sub = TokenUsage::default();
     let answer = agent
         .prompt("look at a.txt", |event| match event {
-            Event::ToolOutput(chunk) => output.push_str(chunk),
+            Event::TaskCall { task, call } => seen.push(format!(
+                "{task} call {} {}",
+                call.fn_name, call.fn_arguments
+            )),
+            Event::TaskResult { task, result } => {
+                seen.push(format!("{task} result {}", result.call_id))
+            }
             Event::Text(text) => texts.push(text.to_owned()),
             Event::TurnEnd(Some(usage)) => main += TokenUsage::from_genai(usage),
             Event::TaskUsage(usage) => sub += TokenUsage::from_genai(usage),
@@ -103,9 +109,9 @@ async fn subagent_works_in_its_own_conversation_and_answers() {
         .unwrap();
     assert_eq!(answer, "done");
 
-    // The tool calls of the subagent show as output of the call, its
-    // text does not, and its tokens are told apart.
-    assert_eq!(output, "read {\"path\":\"a.txt\"}\n");
+    // The tool calls of the subagent and their results are told with
+    // the id of the task, its text is not, and its tokens are told apart.
+    assert_eq!(seen, ["t1 call read {\"path\":\"a.txt\"}", "t1 result r1"]);
     assert_eq!(texts, ["done"]);
     assert_eq!((sub.input, sub.output), (300, 10));
     assert_eq!((main.input, main.output), (50, 7));
@@ -247,7 +253,7 @@ async fn cancel_stops_the_subagent_and_answers_the_task() {
     {
         let reached = Notify::new();
         let run = agent.prompt("go", |event| {
-            if matches!(event, Event::ToolOutput(line) if line.starts_with("bash ")) {
+            if matches!(event, Event::TaskCall { call, .. } if call.fn_name == "bash") {
                 reached.notify_one();
             }
         });
@@ -289,10 +295,11 @@ async fn read_only_tasks_run_at_the_same_time() {
     let dir = tempfile::tempdir().unwrap();
     let mut agent = agent(&model, dir.path());
 
-    let mut output = String::new();
+    let mut events = Vec::new();
     let mut sub = TokenUsage::default();
     let run = agent.prompt("search", |event| match event {
-        Event::ToolOutput(chunk) => output.push_str(chunk),
+        Event::ToolCall(call) => events.push(format!("call {}", call.call_id)),
+        Event::TaskCall { task, call } => events.push(format!("{task} {}", call.fn_name)),
         Event::TaskUsage(usage) => sub += TokenUsage::from_genai(usage),
         _ => {}
     });
@@ -302,10 +309,12 @@ async fn read_only_tasks_run_at_the_same_time() {
         .unwrap();
     assert_eq!(answer, "done");
 
-    // The lines of each subagent are tagged with the number of its task.
-    let mut lines: Vec<&str> = output.lines().collect();
-    lines.sort_unstable();
-    assert_eq!(lines, ["[1] ls {}", "[2] ls {}"]);
+    // Both tasks are told before they run, then the calls of each
+    // subagent with the id of its task.
+    assert_eq!(events[..2], ["call t1", "call t2"]);
+    let mut calls = events[2..].to_vec();
+    calls.sort_unstable();
+    assert_eq!(calls, ["t1 ls", "t2 ls"]);
     assert_eq!(sub.input, 220);
 
     let requests = model.requests();

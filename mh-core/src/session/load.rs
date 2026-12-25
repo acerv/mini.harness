@@ -107,6 +107,7 @@ impl<'a> Lines<'a> {
             model,
             created_at,
             forked_from,
+            forked_at,
             thinking,
         } = serde_json::from_str(line.trim())
             .map_err(|e| format!("{}: invalid session header: {e}", path.display()))?
@@ -125,6 +126,7 @@ impl<'a> Lines<'a> {
             model,
             created_at,
             forked_from,
+            forked_at,
             thinking,
         };
         Ok((meta, end))

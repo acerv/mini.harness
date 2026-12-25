@@ -18,6 +18,9 @@ use crate::theme;
 /// Lines of a result shown until it is expanded.
 pub const CROP_LINES: usize = 15;
 
+/// Calls of a subagent shown until its task is expanded: the last ones.
+pub const CROP_CALLS: usize = 5;
+
 /// What joins the first line of a result to its call, and the indent of
 /// the others.
 const JOINT: &str = "  ⎿ ";
@@ -215,10 +218,10 @@ impl Rows<'_> {
         }
     }
 
-    /// The call of `tool` and the start of its result, or all of it when
-    /// `id` is expanded; the last lines of its output while it runs. A
-    /// click on its rows goes to `id` when it can expand, else to the
-    /// group it is in, if any.
+    /// The call of `tool`, the calls of its subagent, and the start of its
+    /// result, or all of them when `id` is expanded; the last lines of its
+    /// output while it runs. A click on its rows goes to `id` when it can
+    /// expand, else to the group it is in, if any.
     fn tool(&mut self, tool: &Tool, id: Block, group: Option<Block>, indent: &'static str) {
         let block = if expandable(tool) { Some(id) } else { group };
         self.header(
@@ -229,6 +232,19 @@ impl Rows<'_> {
             indent,
             block,
         );
+        let hidden = if self.expanded.contains(&id) {
+            0
+        } else {
+            tool.calls.len().saturating_sub(CROP_CALLS)
+        };
+        if hidden > 0 {
+            let text = format!("{indent}{INDENT}… +{hidden} calls");
+            self.push(Line::styled(text, theme::MUTED), block);
+        }
+        for call in &tool.calls[hidden..] {
+            let (name, detail) = (&call.name, &call.detail);
+            self.header(call.status, name, detail, call.elapsed, INDENT, block);
+        }
         let running = tool.status == Status::Running;
         let live = tool.live().map(|line| Output::Text(line.to_owned()));
         let lines: Vec<&Output> = tool.output.iter().chain(&live).collect();
@@ -307,10 +323,11 @@ impl Rows<'_> {
     }
 }
 
-/// Whether the result of `tool` has more lines than show until it is
-/// expanded.
+/// Whether the result of `tool`, or the calls of its subagent, have more
+/// lines than show until it is expanded.
 pub fn expandable(tool: &Tool) -> bool {
-    tool.status != Status::Running && tool.output.len() > CROP_LINES
+    tool.status != Status::Running
+        && (tool.output.len() > CROP_LINES || tool.calls.len() > CROP_CALLS)
 }
 
 /// `elapsed` in seconds, or minutes and seconds, empty under a second.

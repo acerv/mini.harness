@@ -32,6 +32,7 @@ fn details_name_what_a_call_works_on() {
         "make"
     );
     assert_eq!(detail("todo", &json!({})), "");
+    assert_eq!(detail("todo", &json!({ "todos": [{}, {}] })), "2 items");
     assert_eq!(detail("other", &json!({ "x": 1 })), r#"{"x":1}"#);
 }
 

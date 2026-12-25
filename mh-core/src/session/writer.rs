@@ -28,6 +28,7 @@ pub struct SessionWriter {
     pub(super) model: String,
     pub(super) created_at: u64,
     pub(super) forked_from: Option<String>,
+    pub(super) forked_at: Option<usize>,
     pub(super) thinking: Option<Thinking>,
     pub(super) file: Option<BufWriter<File>>,
     pub(super) initialized: bool,
@@ -41,6 +42,12 @@ impl SessionWriter {
 
     pub fn path(&self) -> &Path {
         &self.path
+    }
+
+    /// The session this one is a copy of, and the messages copied from it,
+    /// unless a compaction rewrote them.
+    pub fn fork_point(&self) -> Option<(&str, usize)> {
+        Some((self.forked_from.as_deref()?, self.forked_at?))
     }
 
     /// Append newly added conversation messages and flush immediately.
@@ -77,20 +84,36 @@ impl SessionWriter {
         writer.flush()
     }
 
-    /// Record that `messages` replace the conversation, as after a
-    /// compaction or when a prompt is sent again.
-    ///
-    /// The file is rewritten without the messages they replace, but the
-    /// first one, which names the session in the list, so that long sessions
-    /// stay small enough to load.
+    /// Record that the summary `messages` replace the conversation, as
+    /// after a compaction: the messages copied from a forked session are
+    /// gone.
     pub fn append_compact(&mut self, messages: &[ChatMessage]) -> io::Result<()> {
+        self.forked_at = None;
+        self.rewrite(messages)
+    }
+
+    /// Record that the conversation went back to `messages`, its start, as
+    /// when a prompt is sent again.
+    pub fn append_rewind(&mut self, messages: &[ChatMessage]) -> io::Result<()> {
+        self.forked_at = self.forked_at.filter(|&at| at <= messages.len());
+        self.rewrite(messages)
+    }
+
+    /// Rewrite the file with `messages` replacing the conversation, without
+    /// the messages they replace but the first one, which names the
+    /// session in the list, so that long sessions stay small enough to
+    /// load.
+    fn rewrite(&mut self, messages: &[ChatMessage]) -> io::Result<()> {
         if messages.is_empty() && !self.initialized {
             return Ok(());
         }
         // The header, and the end of a file cut by a crash repaired.
         self.writer()?.flush()?;
         self.file = None;
-        rewrite_compacted(&self.path, messages)
+        let header = self.header();
+        private_file::replace(&self.path, |tmp| {
+            write_compacted(&self.path, tmp, &header, messages)
+        })
     }
 
     /// Record the token usage of a prompt and the tokens its last request
@@ -169,21 +192,25 @@ impl SessionWriter {
                 buf.write_all(b"\n")?;
             }
             if !self.initialized || empty {
-                let header = SessionEntryRef::Header {
-                    version: FORMAT_VERSION,
-                    id: &self.id,
-                    cwd: &self.cwd,
-                    model: &self.model,
-                    created_at: self.created_at,
-                    forked_from: self.forked_from.as_deref(),
-                    thinking: self.thinking,
-                };
-                write_entry(&mut buf, &header)?;
+                write_entry(&mut buf, &self.header())?;
                 self.initialized = true;
             }
             self.file = Some(buf);
         }
         Ok(self.file.as_mut().expect("session writer initialized"))
+    }
+
+    fn header(&self) -> SessionEntryRef<'_> {
+        SessionEntryRef::Header {
+            version: FORMAT_VERSION,
+            id: &self.id,
+            cwd: &self.cwd,
+            model: &self.model,
+            created_at: self.created_at,
+            forked_from: self.forked_from.as_deref(),
+            forked_at: self.forked_at,
+            thinking: self.thinking,
+        }
     }
 }
 
@@ -221,19 +248,21 @@ fn copy_lines(
     Ok(())
 }
 
-/// Rewrite the session file at `path` with what loading it still needs, its
-/// header, first message, model changes, token usage and the diffs of the
-/// calls of `messages`, then `messages` replacing the conversation. The new
-/// file replaces the old one only once complete.
-fn rewrite_compacted(path: &Path, messages: &[ChatMessage]) -> io::Result<()> {
-    private_file::replace(path, |tmp| write_compacted(path, tmp, messages))
-}
-
-fn write_compacted(path: &Path, tmp: &mut File, messages: &[ChatMessage]) -> io::Result<()> {
+/// Write to `tmp` what loading the session file at `path` still needs,
+/// `header`, its first message, model changes, token usage and the diffs of
+/// the calls of `messages`, then `messages` replacing the conversation.
+fn write_compacted(
+    path: &Path,
+    tmp: &mut File,
+    header: &SessionEntryRef<'_>,
+    messages: &[ChatMessage],
+) -> io::Result<()> {
     let calls = answered_calls(messages);
     let mut out = BufWriter::new(tmp);
+    write_entry(&mut out, header)?;
     let mut first_message = true;
     copy_lines(path, &mut out, |entry| match entry.kind.as_str() {
+        "header" => false,
         "message" => std::mem::take(&mut first_message),
         "compact" => false,
         "diff" => entry.answers(&calls),
@@ -277,6 +306,8 @@ enum SessionEntryRef<'a> {
         created_at: u64,
         #[serde(skip_serializing_if = "Option::is_none")]
         forked_from: Option<&'a str>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        forked_at: Option<usize>,
         #[serde(skip_serializing_if = "Option::is_none")]
         thinking: Option<Thinking>,
     },

@@ -7,8 +7,9 @@ use std::collections::HashMap;
 use std::time::Duration;
 
 use genai::chat::{ChatMessage, ToolCall, ToolResponse};
-use mh_core::tools::{Diff, DiffHunk, DiffLine};
-use mh_tui::model::{Conversation, Output, Status, Step};
+use mh_core::ToolDetails;
+use mh_core::tools::{Diff, DiffHunk, DiffLine, Todo};
+use mh_tui::model::{Conversation, Output, Status, Step, Tool};
 use mh_tui::update::Update;
 use serde_json::{Value, json};
 
@@ -219,7 +220,7 @@ fn a_saved_conversation_shows_again() {
         truncated: false,
     };
     let mut c = Conversation::default();
-    c.restore(&messages, &HashMap::from([("e".to_owned(), diff)]));
+    c.restore(&messages, &HashMap::from([("e".to_owned(), diff)]), None);
     assert_eq!(c.turns.len(), 1);
     assert_eq!(c.turns[0].prompt, "fix a.rs");
     let [Step::Text(_), Step::Tool(edit), Step::Tool(lost)] = steps(&c) else {
@@ -233,4 +234,114 @@ fn a_saved_conversation_shows_again() {
         ]
     );
     assert_eq!(lost.status, Status::Interrupted);
+}
+
+fn task_call(task: &str, id: &str, name: &str) -> Update {
+    Update::TaskCall {
+        task: task.to_owned(),
+        id: id.to_owned(),
+        name: name.to_owned(),
+        args: json!({ "path": "a.rs" }),
+    }
+}
+
+fn task_result(task: &str, id: &str, content: Value) -> Update {
+    Update::TaskResult {
+        task: task.to_owned(),
+        id: id.to_owned(),
+        content: content.to_string(),
+    }
+}
+
+#[test]
+fn the_calls_of_a_subagent_go_under_its_task() {
+    let mut c = started();
+    c.apply(call("t1", "task", json!({ "prompt": "look" })));
+    c.apply(call("t2", "task", json!({ "prompt": "look more" })));
+    c.apply(task_call("t2", "r1", "read"));
+    c.apply(task_call("t1", "r1", "read"));
+    c.apply(task_result("t1", "r1", json!({ "content": "x" })));
+    // A subagent may use an id again, once its call ended.
+    c.apply(task_call("t1", "r1", "ls"));
+    c.apply(task_result("t1", "r1", json!({ "error": "no" })));
+    let [Step::Tool(t1), Step::Tool(t2)] = steps(&c) else {
+        panic!("two tasks: {:?}", steps(&c));
+    };
+    let calls = |t: &Tool| -> Vec<(String, Status)> {
+        t.calls.iter().map(|c| (c.name.clone(), c.status)).collect()
+    };
+    let owned = |name: &str| name.to_owned();
+    assert_eq!(
+        calls(t1),
+        [(owned("read"), Status::Done), (owned("ls"), Status::Failed)]
+    );
+    assert_eq!(calls(t2), [(owned("read"), Status::Running)]);
+    assert_eq!(t1.status, Status::Running);
+
+    // A stop interrupts the calls of the subagents too.
+    c.interrupt();
+    let Step::Tool(t2) = &steps(&c)[1] else {
+        panic!("a task");
+    };
+    assert_eq!(t2.status, Status::Interrupted);
+    assert_eq!(t2.calls[0].status, Status::Interrupted);
+}
+
+#[test]
+fn the_plan_is_the_one_of_the_last_todo_that_went_through() {
+    let todo = |items: Value| json!({ "todos": items });
+    let item = |text: &str, status: &str| json!({ "content": text, "status": status });
+    let mut c = started();
+    c.apply(call("p1", "todo", todo(json!([item("a", "in_progress")]))));
+    let plan: Vec<Todo> = serde_json::from_value(json!([item("a", "in_progress")])).unwrap();
+    c.apply(Update::ToolResult {
+        id: "p1".to_owned(),
+        content: r#"{"count":1}"#.to_owned(),
+        details: Some(ToolDetails::Todo(plan.clone())),
+    });
+    assert_eq!(c.plan, plan);
+    // One refused leaves it.
+    c.apply(call("p2", "todo", todo(json!([]))));
+    c.apply(result("p2", json!({ "error": "bad" })));
+    assert_eq!(c.plan, plan);
+
+    // Shown again, the plan comes from the arguments of the call.
+    let todo_call = |id: &str, items| ToolCall {
+        call_id: id.to_owned(),
+        fn_name: "todo".to_owned(),
+        fn_arguments: todo(items),
+        thought_signatures: None,
+    };
+    let messages = vec![
+        ChatMessage::user("plan it"),
+        ChatMessage::from(vec![todo_call("p1", json!([item("a", "pending")]))]),
+        ChatMessage::from(ToolResponse::new("p1", r#"{"count":1}"#)),
+        ChatMessage::from(vec![todo_call("p2", json!([item("b", "pending")]))]),
+        ChatMessage::from(ToolResponse::new("p2", r#"{"error":"bad"}"#)),
+    ];
+    let mut c = Conversation::default();
+    c.restore(&messages, &HashMap::new(), None);
+    assert_eq!(c.plan.len(), 1);
+    assert_eq!(c.plan[0].content, "a");
+}
+
+#[test]
+fn a_fork_starts_at_the_first_turn_after_the_copy() {
+    let messages = vec![
+        ChatMessage::user("first"),
+        ChatMessage::assistant("one"),
+        ChatMessage::user("second"),
+        ChatMessage::assistant("two"),
+    ];
+    let restored = |at| {
+        let mut c = Conversation::default();
+        c.restore(&messages, &HashMap::new(), Some(("old-id", at)));
+        c.fork.map(|f| (f.turn, f.from))
+    };
+    assert_eq!(restored(2), Some((1, "old-id".to_owned())));
+    assert_eq!(restored(4), Some((2, "old-id".to_owned())));
+
+    let mut c = started();
+    c.fork("old-id");
+    assert_eq!(c.fork.map(|f| f.turn), Some(1));
 }

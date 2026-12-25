@@ -33,6 +33,19 @@ pub enum Update {
         content: String,
         details: Option<ToolDetails>,
     },
+    /// A tool call the subagent of the `task` call made.
+    TaskCall {
+        task: String,
+        id: String,
+        name: String,
+        args: serde_json::Value,
+    },
+    /// The result of a tool call the subagent of the `task` call made.
+    TaskResult {
+        task: String,
+        id: String,
+        content: String,
+    },
     Compacting(u64),
     Compacted(usize),
     CompactFailed(String),
@@ -73,6 +86,17 @@ impl Update {
                 id: resp.call_id.clone(),
                 content: resp.content.clone(),
                 details: details.cloned(),
+            },
+            Event::TaskCall { task, call } => Self::TaskCall {
+                task: task.to_owned(),
+                id: call.call_id.clone(),
+                name: call.fn_name.clone(),
+                args: call.fn_arguments.clone(),
+            },
+            Event::TaskResult { task, result } => Self::TaskResult {
+                task: task.to_owned(),
+                id: result.call_id.clone(),
+                content: result.content.clone(),
             },
             Event::Compacting { context_tokens } => Self::Compacting(context_tokens),
             Event::Compacted { before, .. } => Self::Compacted(before),

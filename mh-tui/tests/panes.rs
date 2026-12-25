@@ -5,6 +5,7 @@
 
 use std::collections::HashSet;
 
+use mh_core::tools::Todo;
 use mh_tui::markdown::Cache;
 use mh_tui::model::{Block, Conversation, Node};
 use mh_tui::transcript::{self, CROP_LINES, Row};
@@ -186,7 +187,7 @@ fn nodes_start_where_the_tree_goes() {
 fn the_tree_lists_the_tool_calls() {
     let mut c = with_calls(&[("bash", lines(1)), ("bash", json!({ "error": "no" }))]);
     c.apply(Update::Text("hello".to_owned()));
-    let rows = tree::rows(&c.turns, &HashSet::new(), tree::WIDTH, "*");
+    let rows = tree::rows(&c, &HashSet::new(), tree::WIDTH, "*");
     let text: Vec<String> = rows.iter().map(|r| r.line.to_string()).collect();
     assert_eq!(text.len(), 3);
     assert_eq!(text[0], "▾ 1 do it");
@@ -198,7 +199,123 @@ fn the_tree_lists_the_tool_calls() {
 #[test]
 fn folded_turns_hide_their_steps() {
     let c = with_calls(&[("bash", lines(1))]);
-    let rows = tree::rows(&c.turns, &HashSet::from([0]), tree::WIDTH, "*");
+    let rows = tree::rows(&c, &HashSet::from([0]), tree::WIDTH, "*");
     assert_eq!(rows.len(), 1);
     assert_eq!(rows[0].line.to_string(), "▸ 1 do it");
+}
+
+/// A conversation whose first turn holds a task whose subagent made
+/// `calls` calls of `read`, and a call of `bash` after it.
+fn with_task(calls: usize) -> Conversation {
+    let mut c = Conversation::default();
+    c.start("do it");
+    c.apply(Update::ToolCall {
+        id: "t".to_owned(),
+        name: "task".to_owned(),
+        args: json!({ "prompt": "look around" }),
+    });
+    for i in 0..calls {
+        let id = format!("r{i}");
+        c.apply(Update::TaskCall {
+            task: "t".to_owned(),
+            id: id.clone(),
+            name: "read".to_owned(),
+            args: json!({ "path": format!("src/{i}.rs") }),
+        });
+        c.apply(Update::TaskResult {
+            task: "t".to_owned(),
+            id,
+            content: json!({ "content": "x" }).to_string(),
+        });
+    }
+    c.apply(Update::ToolResult {
+        id: "t".to_owned(),
+        content: json!({ "answer": "found it" }).to_string(),
+        details: None,
+    });
+    c.apply(Update::ToolCall {
+        id: "b".to_owned(),
+        name: "bash".to_owned(),
+        args: json!({ "command": "make" }),
+    });
+    c
+}
+
+#[test]
+fn the_calls_of_a_subagent_show_under_its_task() {
+    let c = with_task(2);
+    let text: Vec<String> = rows(&c, &HashSet::new()).iter().map(Row::text).collect();
+    let at = text.iter().position(|t| t == "✓ task look around").unwrap();
+    assert_eq!(
+        text[at + 1..at + 4],
+        ["    ✓ read src/0.rs", "    ✓ read src/1.rs", "  ⎿ found it"]
+    );
+}
+
+#[test]
+fn the_last_calls_of_a_subagent_show_until_its_task_is_expanded() {
+    let c = with_task(transcript::CROP_CALLS + 2);
+    let shown = rows_of(&rows(&c, &HashSet::new()), block(0, None));
+    assert_eq!(shown[1], "    … +2 calls");
+    assert_eq!(shown[2], "    ✓ read src/2.rs");
+    assert_eq!(shown.len(), 1 + 1 + transcript::CROP_CALLS + 1);
+    let expanded = HashSet::from([block(0, None)]);
+    let shown = rows_of(&rows(&c, &expanded), block(0, None));
+    assert_eq!(shown.len(), 1 + transcript::CROP_CALLS + 2 + 1);
+}
+
+#[test]
+fn the_tree_lists_the_calls_of_a_subagent_under_its_task() {
+    let c = with_task(2);
+    let rows = tree::rows(&c, &HashSet::new(), tree::WIDTH, "*");
+    let text: Vec<String> = rows.iter().map(|r| r.line.to_string()).collect();
+    assert!(text[1].starts_with("  ├ task look around"), "{text:?}");
+    assert!(text[2].starts_with("  │ ├ read 0.rs") && text[2].ends_with('✓'));
+    assert!(text[3].starts_with("  │ └ read 1.rs"));
+    assert!(text[4].starts_with("  └ bash make") && text[4].ends_with('*'));
+    // Its calls go where the task goes.
+    let task = Some(Node {
+        turn: 0,
+        step: Some(0),
+    });
+    assert!(rows[1..4].iter().all(|r| r.node == task));
+}
+
+#[test]
+fn the_tree_tells_where_a_fork_starts() {
+    let mut c = with_calls(&[("bash", lines(1))]);
+    c.fork("20261225-103000-abcd");
+    let text = |c: &Conversation| -> Vec<String> {
+        let rows = tree::rows(c, &HashSet::new(), tree::WIDTH, "*");
+        assert!(rows.iter().filter(|r| r.node.is_none()).count() == 1);
+        rows.iter().map(|r| r.line.to_string()).collect()
+    };
+    assert_eq!(text(&c).last().unwrap(), "⑂ fork of 20261225-103000");
+    c.start("another way");
+    let shown = text(&c);
+    assert_eq!(shown[2..], ["⑂ fork of 20261225-103000", "▾ 2 another way"]);
+}
+
+#[test]
+fn the_plan_shows_what_is_left_of_it() {
+    let plan: Vec<Todo> = serde_json::from_value(json!([
+        { "content": "one", "status": "completed" },
+        { "content": "two", "status": "completed" },
+        { "content": "three", "status": "in_progress" },
+        { "content": "four", "status": "pending" },
+    ]))
+    .unwrap();
+    let text = |plan: &[Todo], height| -> Vec<String> {
+        let lines = tree::plan(plan, tree::WIDTH, height);
+        lines.iter().map(ToString::to_string).collect()
+    };
+    assert_eq!(
+        text(&plan, 20),
+        ["Plan 2/4", "✓ one", "✓ two", "◉ three", "○ four", ""]
+    );
+    // Short of room, it starts at the first item left.
+    assert_eq!(text(&plan, 4), ["Plan 2/4", "◉ three", "○ four", ""]);
+    assert!(text(&plan, 2).is_empty());
+    let done: Vec<Todo> = plan[..2].to_vec();
+    assert!(text(&done, 20).is_empty());
 }

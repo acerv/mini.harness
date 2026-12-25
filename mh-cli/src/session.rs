@@ -71,7 +71,7 @@ impl Session {
     /// Persist that the conversation went back to `messages`, to send a
     /// prompt again.
     pub fn record_rewind(&mut self, messages: &[ChatMessage]) -> io::Result<()> {
-        self.writer.append_compact(messages)
+        self.writer.append_rewind(messages)
     }
 
     /// Cumulative token usage recorded in this session.
@@ -101,6 +101,12 @@ impl Session {
     /// The start of [`Self::current_id`], enough to tell sessions apart.
     pub fn short_id(&self) -> &str {
         short_id(self.current_id())
+    }
+
+    /// The session this one is a copy of, and the messages copied from it,
+    /// unless a compaction rewrote them.
+    pub fn fork_point(&self) -> Option<(&str, usize)> {
+        self.writer.fork_point()
     }
 
     /// List persisted sessions for the current workspace, newest first.

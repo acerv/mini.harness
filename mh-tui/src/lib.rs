@@ -69,7 +69,8 @@ pub async fn run(setup: Setup, signals: Signals) -> Result<ExitCode, Error> {
     for warning in warnings.iter().cloned().chain(hidden) {
         conversation.notice(&format!("warning: {warning}"));
     }
-    conversation.restore(agent.history(), &diffs);
+    let fork = session.as_ref().and_then(Session::fork_point);
+    conversation.restore(agent.history(), &diffs, fork);
     let status = StatusInfo {
         model: agent.model().to_owned(),
         thinking: agent.thinking(),

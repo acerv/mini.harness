@@ -28,9 +28,15 @@ of the core loop: `mh-cli` prints the events and saves them, and
 A subagent, started by the `task` tool, is a second agent with an empty
 conversation that shares the `ToolContext` of the first, without `task`,
 `todo` and `ask_user`. Its history is dropped once it answered, and only
-the answer joins the conversation that is saved. Up to 4 read-only
-subagents run at the same time; the others run alone, so two subagents
-never change the project together.
+the answer joins the conversation that is saved; its tool calls and
+their results are reported as events naming the `task` call, for the UI
+only. Up to 4 read-only subagents run at the same time; the others run
+alone, so two subagents never change the project together.
+
+A forked session records in its header the session it copies and how
+many messages it copied, so the UI can tell where the copy starts. A
+compaction rewrites them and drops the count; going back to an earlier
+prompt keeps it while the copied messages stay.
 
 `mh-cli` is a library, so that the terminal UI can reuse its session
 saving, statistics, signal handling and the protection of the API keys.

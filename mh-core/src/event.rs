@@ -50,9 +50,17 @@ pub enum Event<'a> {
     Truncated,
     /// A tool call the model made, before it runs.
     ToolCall(&'a ToolCall),
-    /// A cleaned chunk of live output from a running tool (e.g. `bash`),
-    /// or a line for each tool call the subagent of a `task` call makes.
+    /// A cleaned chunk of live output from a running tool (e.g. `bash`).
     ToolOutput(&'a str),
+    /// A tool call the subagent of the `task` call with id `task` made,
+    /// before it runs.
+    TaskCall { task: &'a str, call: &'a ToolCall },
+    /// The result of a tool call the subagent of the `task` call with id
+    /// `task` made.
+    TaskResult {
+        task: &'a str,
+        result: &'a ToolResponse,
+    },
     /// The result of a tool call, as sent back to the model, with optional
     /// UI-only details (such as a diff for `edit`).
     ToolResult(&'a ToolResponse, Option<&'a ToolDetails>),

@@ -115,6 +115,7 @@ impl SessionStore {
             model: model.into(),
             created_at,
             forked_from: None,
+            forked_at: None,
             thinking: None,
             file: None,
             initialized: false,
@@ -136,6 +137,7 @@ impl SessionStore {
     ) -> io::Result<SessionWriter> {
         let mut writer = self.create(model);
         writer.forked_from = Some(from.to_owned());
+        writer.forked_at = Some(messages.len());
         writer.append_messages(messages)?;
         writer.copy_diffs(&self.session_path(from), messages)?;
         writer.append_usage(usage, context)?;
@@ -157,6 +159,7 @@ impl SessionStore {
             model: data.meta.model.clone(),
             created_at: data.meta.created_at,
             forked_from: data.meta.forked_from.clone(),
+            forked_at: data.meta.forked_at,
             thinking: data.meta.thinking,
             file: None,
             initialized: true,

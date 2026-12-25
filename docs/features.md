@@ -8,11 +8,15 @@ screen. `--continue`, `--resume ID` and `--fork` open it on a session;
 
 - On the left, the conversation: the text of the model in Markdown, its
   thoughts and its tool calls, with their results cropped to 15 lines. Consecutive
-  reads and searches show as one group. A click on a cropped result, a
+  reads and searches show as one group. A `task` shows the last 5 calls
+  of its subagent. A click on a cropped result, a
   group or a thought shows it whole; Ctrl-O shows or crops them all.
-- On the right, a tree of the turns and their tool calls. A click on a
-  node shows it at the top of the conversation; a click on the fold mark
-  of a turn hides its calls.
+- On the right, a tree of the turns and their tool calls, the calls of a
+  subagent under its `task`. A click on a node shows it at the top of the
+  conversation; a click on the fold mark of a turn hides its calls. The
+  plan of the last `todo` call stays at the top of the tree until all of
+  it is done. In a forked session, a `⑂ fork of ID` row tells where the
+  turns of the copy start.
 - Under the conversation, the prompt and a status line: the model, its
   thinking effort and the context used.
 - Enter sends the prompt; Shift-Enter, Alt-Enter or Ctrl-J starts a new

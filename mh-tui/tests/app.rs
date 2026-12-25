@@ -4,7 +4,7 @@
 //! Tests of the screen driven by the mouse and the keys.
 
 use mh_core::tools::Image;
-use mh_core::{Command, SessionSummary, Skill, Thinking, TokenUsage};
+use mh_core::{Command, SessionSummary, Skill, Thinking, TokenUsage, ToolDetails};
 use mh_tui::app::{Action, App, Focus, StatusInfo};
 use mh_tui::history::History;
 use mh_tui::model::{Conversation, Node};
@@ -227,7 +227,11 @@ fn a_click_in_the_tree_goes_to_the_step() {
         turn: 0,
         step: Some(2),
     };
-    let at = screen.app.tree_rows().iter().position(|r| r.node == node);
+    let at = screen
+        .app
+        .tree_rows()
+        .iter()
+        .position(|r| r.node == Some(node));
     let tree = screen.app.tree();
     screen.click(Position::new(tree.x + 6, tree.y + at.unwrap() as u16));
     let top = &screen.app.rows()[screen.app.scroll()];
@@ -670,4 +674,84 @@ fn another_conversation_keeps_the_prompt() {
     let shown = screen.screen();
     assert!(shown.contains("❯ draft"));
     assert!(!shown.contains("fix the warnings"));
+}
+
+#[test]
+fn the_plan_stays_over_the_tree_and_the_keys_step_over_subagents() {
+    let mut screen = Screen::new();
+    let todos = json!([
+        { "content": "fix the docs", "status": "in_progress" },
+        { "content": "release", "status": "pending" },
+    ]);
+    screen.app.start_prompt("go on");
+    screen.app.apply(Update::ToolCall {
+        id: "p".to_owned(),
+        name: "todo".to_owned(),
+        args: json!({ "todos": todos }),
+    });
+    screen.app.apply(Update::ToolResult {
+        id: "p".to_owned(),
+        content: r#"{"count":2}"#.to_owned(),
+        details: Some(ToolDetails::Todo(serde_json::from_value(todos).unwrap())),
+    });
+    screen.app.apply(Update::ToolCall {
+        id: "t".to_owned(),
+        name: "task".to_owned(),
+        args: json!({ "prompt": "look" }),
+    });
+    for id in ["r1", "r2"] {
+        screen.app.apply(Update::TaskCall {
+            task: "t".to_owned(),
+            id: id.to_owned(),
+            name: "read".to_owned(),
+            args: json!({ "path": "a.rs" }),
+        });
+    }
+    screen.app.apply(Update::ToolCall {
+        id: "b".to_owned(),
+        name: "bash".to_owned(),
+        args: json!({ "command": "make" }),
+    });
+    screen.app.end_prompt(None);
+    screen.draw();
+
+    // The plan takes the top of the pane; the tree goes under it.
+    let tree = screen.app.tree();
+    let text = screen.screen();
+    let lines: Vec<&str> = text.lines().collect();
+    let at = |row: u16| lines[usize::from(row)];
+    assert!(at(tree.y - 4).contains("Plan 0/2"), "{text}");
+    assert!(at(tree.y - 3).contains("◉ fix the docs"));
+    assert!(at(tree.y).contains("▾ 1 fix the warnings"));
+
+    // The calls of the task are not stops of the keys.
+    let step = |step| {
+        Some(Node {
+            turn: 2,
+            step: Some(step),
+        })
+    };
+    let picked = |screen: &Screen| -> Vec<Option<Node>> {
+        let buffer = screen.terminal.backend().buffer();
+        let idle = buffer[(tree.x, tree.bottom() - 1)].bg;
+        let rows = screen.app.tree_rows().iter().enumerate();
+        let picked = rows.filter(|&(i, _)| buffer[(tree.x, tree.y + i as u16)].bg != idle);
+        picked.map(|(_, r)| r.node).collect()
+    };
+    let row = screen
+        .app
+        .tree_rows()
+        .iter()
+        .position(|r| r.node == step(1));
+    screen.click(Position::new(tree.x + 6, tree.y + row.unwrap() as u16));
+    // Back in the tree, from the prompt, the task stays picked.
+    screen.key(KeyCode::Esc, KeyModifiers::NONE);
+    screen.key(KeyCode::Tab, KeyModifiers::NONE);
+    screen.key(KeyCode::Tab, KeyModifiers::NONE);
+    assert_eq!(picked(&screen), [step(1); 3]);
+    screen.key(KeyCode::Down, KeyModifiers::NONE);
+    assert_eq!(picked(&screen), [step(2)]);
+    screen.key(KeyCode::Up, KeyModifiers::NONE);
+    screen.key(KeyCode::Up, KeyModifiers::NONE);
+    assert_eq!(picked(&screen), [step(0)]);
 }

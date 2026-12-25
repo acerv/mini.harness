@@ -355,6 +355,11 @@ impl App {
         self.conversation.notice(text);
     }
 
+    /// The turns from now on are of a copy of the session `from`.
+    pub fn fork(&mut self, from: &str) {
+        self.conversation.fork(from);
+    }
+
     /// Show what the agent reports.
     pub fn apply(&mut self, update: Update) {
         match &update {
@@ -431,6 +436,16 @@ impl App {
             cell.set_symbol("│").set_style(theme::BORDER_IDLE);
         }
         let tree = side.inner(Margin::new(1, 1));
+        // The plan stays at the top, over at most half of the pane.
+        let plan = tree::plan(
+            &self.conversation.plan,
+            tree.width,
+            usize::from(tree.height / 2),
+        );
+        let [plan_area, tree] = Layout::vertical([Length(plan.len() as u16), Fill(1)]).areas(tree);
+        for (y, line) in (plan_area.top()..).zip(plan) {
+            frame.render_widget(line, Rect::new(plan_area.x, y, plan_area.width, 1));
+        }
         self.input_area = footer.render(frame, bottom);
         (self.left, self.tree) = (left, tree);
 
@@ -442,7 +457,7 @@ impl App {
             left.width,
             spinner,
         );
-        self.tree_rows = tree::rows(&self.conversation.turns, &self.folded, tree.width, spinner);
+        self.tree_rows = tree::rows(&self.conversation, &self.folded, tree.width, spinner);
         self.settle_scroll();
 
         self.draw_transcript(frame);
@@ -541,7 +556,7 @@ impl App {
     fn draw_tree(&mut self, frame: &mut Frame) {
         let area = self.tree;
         let height = usize::from(area.height);
-        let pick = self.tree_rows.iter().position(|r| r.node == self.tree_pick);
+        let pick = self.tree_row(self.tree_pick);
         if let Some(pick) = pick.filter(|_| self.focus == Focus::Tree) {
             if pick < self.tree_scroll {
                 self.tree_scroll = pick;
@@ -555,8 +570,8 @@ impl App {
         let end = self.tree_rows.len().min(self.tree_scroll + height);
         for (y, row) in (area.top()..).zip(&self.tree_rows[self.tree_scroll..end]) {
             let mut line = row.line.clone();
-            let picked = self.focus == Focus::Tree && row.node == self.tree_pick;
-            if picked || self.jumped == Some(row.node) {
+            let picked = self.focus == Focus::Tree && row.node == Some(self.tree_pick);
+            if picked || row.node.is_some_and(|n| self.jumped == Some(n)) {
                 line.style.bg = Some(theme::PICKED);
             }
             frame.render_widget(
@@ -762,21 +777,24 @@ impl App {
         }
     }
 
+    /// The first row of the tree that goes to `node`.
+    fn tree_row(&self, node: Node) -> Option<usize> {
+        self.tree_rows.iter().position(|r| r.node == Some(node))
+    }
+
     fn tree_key(&mut self, code: KeyCode) {
-        let at = self
-            .tree_rows
-            .iter()
-            .position(|r| r.node == self.tree_pick)
-            .unwrap_or(0);
+        let pick = self.tree_pick;
+        let at = self.tree_row(pick).unwrap_or(0);
+        let (before, after) = self.tree_rows.split_at(at);
         let next = match code {
-            KeyCode::Up => at.saturating_sub(1),
-            KeyCode::Down => at + 1,
-            KeyCode::Enter => return self.jump(self.tree_pick),
-            KeyCode::Char(' ') => return self.fold(self.tree_pick.turn),
+            KeyCode::Up => before.iter().rev().find_map(|r| r.node),
+            KeyCode::Down => after.iter().filter_map(|r| r.node).find(|&n| n != pick),
+            KeyCode::Enter => return self.jump(pick),
+            KeyCode::Char(' ') => return self.fold(pick.turn),
             _ => return,
         };
-        if let Some(row) = self.tree_rows.get(next) {
-            self.tree_pick = row.node;
+        if let Some(node) = next {
+            self.tree_pick = node;
         }
     }
 
@@ -851,7 +869,7 @@ impl App {
 
     fn click_tree(&mut self, pos: Position) {
         let row = self.tree_scroll + usize::from(pos.y - self.tree.y);
-        let Some(node) = self.tree_rows.get(row).map(|r| r.node) else {
+        let Some(node) = self.tree_rows.get(row).and_then(|r| r.node) else {
             return;
         };
         self.focus = Focus::Tree;

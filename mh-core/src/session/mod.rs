@@ -41,6 +41,9 @@ pub enum SessionEntry {
         /// The session this one started as a copy of.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         forked_from: Option<String>,
+        /// The messages copied from it, until a compaction rewrites them.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        forked_at: Option<usize>,
         /// Missing in files saved before it was recorded.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         thinking: Option<Thinking>,
@@ -136,6 +139,8 @@ pub struct SessionMeta {
     pub created_at: u64,
     /// The session this one started as a copy of.
     pub forked_from: Option<String>,
+    /// The messages copied from it, until a compaction rewrote them.
+    pub forked_at: Option<usize>,
     /// The thinking effort last used, unless never recorded.
     pub thinking: Option<Thinking>,
 }

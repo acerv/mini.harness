@@ -628,6 +628,48 @@ fn fork_copies_the_conversation_to_a_new_session() {
 }
 
 #[test]
+fn fork_point_lasts_until_a_compaction() {
+    let root = tempfile::tempdir().unwrap();
+    let cwd = tempfile::tempdir().unwrap();
+    let store = SessionStore::new(root.path(), cwd.path());
+    let messages = [ChatMessage::user("hello"), ChatMessage::assistant("hi")];
+    let mut original = store.create("m");
+    original.append_messages(&messages).unwrap();
+    assert_eq!(original.fork_point(), None);
+
+    let mut fork = store
+        .fork(original.id(), "m", &messages, TokenUsage::default(), 0)
+        .unwrap();
+    let from = original.id().to_owned();
+    assert_eq!(fork.fork_point(), Some((from.as_str(), 2)));
+    let later = [ChatMessage::user("more"), ChatMessage::assistant("ok")];
+    fork.append_messages(&later).unwrap();
+    let point = |id: &str| store.load(id).unwrap().meta.forked_at;
+    assert_eq!(point(fork.id()), Some(2));
+    assert_eq!(point(original.id()), None);
+
+    // Going back to the copied messages keeps it, before them drops it.
+    let all: Vec<ChatMessage> = messages.iter().chain(&later).cloned().collect();
+    fork.append_rewind(&all[..2]).unwrap();
+    assert_eq!(point(fork.id()), Some(2));
+    let mut reopened = store.open(&store.load(fork.id()).unwrap());
+    assert_eq!(reopened.fork_point(), Some((from.as_str(), 2)));
+    reopened.append_rewind(&all[..1]).unwrap();
+    assert_eq!(reopened.fork_point(), None);
+    assert_eq!(point(fork.id()), None);
+
+    // A compaction rewrites the copied messages.
+    let mut fork = store
+        .fork(original.id(), "m", &messages, TokenUsage::default(), 0)
+        .unwrap();
+    fork.append_compact(&all).unwrap();
+    assert_eq!(fork.fork_point(), None);
+    let loaded = store.load(fork.id()).unwrap();
+    assert_eq!((loaded.meta.forked_at, loaded.messages.len()), (None, 4));
+    assert_eq!(loaded.meta.forked_from.as_deref(), Some(from.as_str()));
+}
+
+#[test]
 fn latest_skips_a_file_that_does_not_load() {
     let root = tempfile::tempdir().unwrap();
     let cwd = tempfile::tempdir().unwrap();

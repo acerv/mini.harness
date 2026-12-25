@@ -301,7 +301,7 @@ impl Chat {
         let res = session.resume(&data, &model, thinking, false);
         let (usage, context) = (session.usage(), session.context());
         let mut conversation = Conversation::default();
-        conversation.restore(&data.messages, &data.diffs);
+        conversation.restore(&data.messages, &data.diffs, session.fork_point());
         ui.app.reset(conversation);
         saved(ui, res);
         // The files as they were before the prompts of another conversation.
@@ -346,13 +346,17 @@ impl Chat {
         if self.agent.history().is_empty() {
             return ui.app.notice("nothing to fork");
         }
-        let from = session.short_id().to_owned();
+        let from = session.current_id().to_owned();
         let agent = &self.agent;
         let text = match session.fork(agent.model(), agent.thinking(), agent.history()) {
-            Ok(()) => format!(
-                "forked session {from}: now in {}, {from} stays as it was",
-                session.short_id()
-            ),
+            Ok(()) => {
+                ui.app.fork(&from);
+                let from = short_id(&from);
+                format!(
+                    "forked session {from}: now in {}, {from} stays as it was",
+                    session.short_id()
+                )
+            }
             Err(err) => format!("could not fork: {err}"),
         };
         ui.app.notice(&text);

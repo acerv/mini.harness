@@ -7,7 +7,7 @@ use mh_cli::printable;
 use mh_core::ToolDetails;
 use mh_core::tools::{
     ASK_TOOL, BASH_TOOL, Diff, DiffLine, EDIT_TOOL, FETCH_TOOL, FIND_TOOL, GREP_TOOL, LS_TOOL,
-    READ_TOOL, SEARCH_TOOL, SKILL_TOOL, TASK_TOOL, WRITE_TOOL,
+    READ_TOOL, SEARCH_TOOL, SKILL_TOOL, TASK_TOOL, TODO_TOOL, WRITE_TOOL,
 };
 use serde_json::Value;
 
@@ -38,6 +38,10 @@ pub fn detail(name: &str, args: &Value) -> String {
         SEARCH_TOOL => text("query").map(str::to_owned),
         SKILL_TOOL => text("name").map(str::to_owned),
         TASK_TOOL => text("prompt").map(str::to_owned),
+        TODO_TOOL => args["todos"].as_array().map(|todos| match todos.len() {
+            1 => "1 item".to_owned(),
+            n => format!("{n} items"),
+        }),
         _ => None,
     };
     let detail = detail.unwrap_or_else(|| match args {

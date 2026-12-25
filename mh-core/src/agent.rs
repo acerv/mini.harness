@@ -45,9 +45,6 @@ pub const DEFAULT_AUTO_COMPACT_TOKENS: u64 = 100_000;
 /// agent refuses to re-run them and asks the model to change approach.
 const MAX_REPEATED_CALLS: usize = 3;
 
-/// Characters shown of a tool call a subagent makes.
-const MAX_TASK_LINE: usize = 200;
-
 /// Read-only subagents running at the same time.
 const MAX_PARALLEL_TASKS: usize = 4;
 
@@ -189,14 +186,13 @@ impl Agent {
     /// Answer a call of the `task` tool with a new subagent made from
     /// this one, which is a subagent too, starting from an empty
     /// conversation: the answer to its prompt is the result. `on_event`
-    /// gets what the UI shows of the work: the tool calls as output of the
-    /// call, after `tag`, the token usage and the retries.
+    /// gets what the UI shows of the work: the tool calls and their
+    /// results, the token usage and the retries.
     ///
     /// The future is boxed, as it runs in the loop of another agent.
     fn run_task<'a>(
         &'a self,
         call: &'a ToolCall,
-        tag: &'a str,
         on_event: &'a mut (dyn FnMut(Event<'_>) + Send),
     ) -> Pin<Box<dyn Future<Output = ToolResponse> + Send + 'a>> {
         Box::pin(async move {
@@ -209,16 +205,10 @@ impl Agent {
             if task.read_only {
                 agent = agent.into_read_only();
             }
+            let id = call.call_id.as_str();
             let run = agent.prompt(&task.prompt, |event| match event {
-                Event::ToolCall(call) => {
-                    let line: String = format!("{tag}{} {}", call.fn_name, call.fn_arguments)
-                        .chars()
-                        .filter(|c| !c.is_control())
-                        .take(MAX_TASK_LINE)
-                        .chain(['\n'])
-                        .collect();
-                    on_event(Event::ToolOutput(&line));
-                }
+                Event::ToolCall(call) => on_event(Event::TaskCall { task: id, call }),
+                Event::ToolResult(result, _) => on_event(Event::TaskResult { task: id, result }),
                 Event::TurnEnd(Some(usage)) => on_event(Event::TaskUsage(usage)),
                 Event::Retry { .. } => on_event(event),
                 _ => {}
@@ -720,8 +710,11 @@ impl Agent {
                 .count();
             if together > 1 {
                 let batch = &calls[idx..idx + together];
-                // What the subagents report meanwhile, each line tagged
-                // with the number of its task.
+                for call in batch {
+                    on_event(Event::ToolCall(call));
+                }
+                // What the subagents report meanwhile; a question about
+                // a call is tagged with the number of its task.
                 let events = Mutex::new(&mut *on_event);
                 let results = join_all(batch.iter().enumerate().map(|(off, call)| {
                     let refusal = refusal(idx + off, call);
@@ -735,8 +728,7 @@ impl Agent {
                     }
                 }))
                 .await;
-                for (call, result) in batch.iter().zip(results) {
-                    on_event(Event::ToolCall(call));
+                for result in results {
                     pending.answer(result, on_event);
                 }
                 idx += together;
@@ -836,9 +828,9 @@ struct Tools<'a> {
 
 impl Tools<'_> {
     /// The result of `call`: `refusal` when it must not run or what the
-    /// user says when asked to approve it, else what a subagent (with
-    /// `tag` before its lines), a host tool or the tools of `context`
-    /// answer.
+    /// user says when asked to approve it (with `tag` before the
+    /// question), else what a subagent, a host tool or the tools of
+    /// `context` answer.
     /// `on_event` gets what it reports meanwhile.
     async fn answer(
         self,
@@ -854,7 +846,7 @@ impl Tools<'_> {
             return (error_response(call, &why), None);
         }
         if let (tools::TASK_TOOL, Some(sub)) = (call.fn_name.as_str(), self.sub) {
-            return (sub.run_task(call, tag, on_event).await, None);
+            return (sub.run_task(call, on_event).await, None);
         }
         if let Some(resp) = self.host.run(call).await {
             return (resp, None);
