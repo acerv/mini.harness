@@ -20,8 +20,8 @@ mod palette {
     pub const BG_HIGHLIGHT: Color = Color::Rgb(41, 46, 66);
     /// #283457.
     pub const BG_VISUAL: Color = Color::Rgb(40, 52, 87);
-    /// #364a82.
-    pub const BG_SEARCH: Color = Color::Rgb(54, 74, 130);
+    /// #3d59a1.
+    pub const BG_SEARCH: Color = Color::Rgb(61, 89, 161);
     /// #c0caf5.
     pub const FG: Color = Color::Rgb(192, 202, 245);
     /// #a9b1d6.
