@@ -23,7 +23,6 @@ sandbox. Tools run in the `mh` process, as the user. The terminal UI,
 | `mh-core`  | `harness-core`                  | Agent loop, retry, auth, OAuth, models, prompt, sessions, skills, commands, host tools    |
 | `mh-cli`   | the print mode of `harness-tui` | The front end: options, config, one prompt                                                |
 | `mh-tui`   | `harness-tui`                   | The `mh` binary and the terminal UI                                                       |
-| `mh-mock`  | new                             | `mh-mock`, the layout of the UI on a made-up session, to try it before `mh-tui`           |
 
 `mh-tui` depends on `mh-core` and `mh-cli`, holds the `mh` binary, and
 adds the UI, the interactive chat, the slash commands, `/undo` and the
@@ -140,8 +139,9 @@ sandbox branches, keep its tests and make them pass. Each step ends with
 All four are done. Since then, the options that repeat a config key went,
 but `--model` and `--thinking`.
 
-Then `mh-tui`. Its layout is tried first in `mh-mock`, on a made-up
-session, in full screen with the mouse:
+Then `mh-tui`. Its layout was tried first in `mh-mock`, on a made-up
+session, in full screen with the mouse, and the mock went once `mh-tui`
+had it all:
 
 - On the left, the whole session in the style of harness. Each tool
   result shows its first 15 lines, then `… +N lines`. Only the calls

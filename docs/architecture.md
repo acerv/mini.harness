@@ -1,6 +1,6 @@
 # Architecture
 
-The repository is a Cargo workspace with five crates:
+The repository is a Cargo workspace with four crates:
 
 | Crate      | Responsibility                                                                                                 |
 | ---------- | -------------------------------------------------------------------------------------------------------------- |
@@ -8,7 +8,6 @@ The repository is a Cargo workspace with five crates:
 | `mh-core`  | Agent loop, retry, auth, OAuth, models, prompt, sessions, compaction, permissions, skills, commands, web tools |
 | `mh-cli`   | The front end: options, config, one prompt, session saving                                                     |
 | `mh-tui`   | The `mh` binary and the terminal UI                                                                            |
-| `mh-mock`  | `mh-mock`: a mock of the terminal UI on made-up data, with no tie to the other crates                          |
 
 `mh-tools` knows nothing of models: `definitions` describes the tools,
 and `execute` runs a call with a `ToolContext`, which holds the working

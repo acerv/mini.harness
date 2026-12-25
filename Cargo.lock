@@ -1539,15 +1539,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "mh-mock"
-version = "0.1.0"
-dependencies = [
- "base64",
- "ratatui",
- "unicode-width",
-]
-
-[[package]]
 name = "mh-tools"
 version = "0.1.0"
 dependencies = [
