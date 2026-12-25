@@ -55,6 +55,9 @@ symbolic link.
 
 ## Design choices
 
+- Simplicity and speed first: a feature has to be worth the code it
+  takes. The UI draws from the conversation it keeps, so the right pane
+  holds the history of the whole session, ready to scroll.
 - Linux only.
 - No sandbox: tools run as you, in the `mh` process. Commands get a
   filtered environment, and `mh` is non-dumpable, so the API keys it

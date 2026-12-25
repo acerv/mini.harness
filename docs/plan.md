@@ -6,6 +6,10 @@ sandbox. Tools run in the `mh` process, as the user. The terminal UI,
 
 ## Goals
 
+- Simplicity and speed above all: little code, few dependencies, one
+  process, a UI that keeps up with the agent.
+- The full history of the session in the right pane of the UI, to
+  scroll and go back to any prompt or tool call.
 - Everything harness has, except the sandbox and the TUI.
 - Less code: one way to run tools, so no executor, worker or protocol.
 - The tools as they are in harness, one to one, with the features `mh`

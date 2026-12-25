@@ -6,6 +6,12 @@
 screen. `--continue`, `--resume ID` and `--fork` open it on a session;
 `--resume` without an ID lists the sessions of the folder to pick one.
 
+The UI aims at simplicity and speed: one screen, no windows to manage,
+and the whole session always at hand. Its right pane is the history of
+the session, from the first prompt on, resumed sessions included: scroll
+it to see everything that happened, and click a prompt or a tool call to
+show it in the conversation.
+
 - On the left, the conversation: the text of the model in Markdown, its
   thoughts and its tool calls, with their results cropped to 15 lines.
   Consecutive reads and searches show as one group. A `task` shows the

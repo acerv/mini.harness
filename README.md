@@ -4,10 +4,15 @@ A small coding agent for the terminal, for Linux. `mh` chats in a
 terminal UI, or runs one prompt with the tools a coding agent needs, then
 exits.
 
+Its main features are simplicity and speed: little code, few
+dependencies, one process, and a UI that shows the work as it happens.
+The right pane of the UI holds the history of the whole session, every
+prompt with the tool calls it led to, which you scroll through and click
+to go back to any point of the conversation.
+
 It restarts [harness](https://github.com/acerv/kluis) without the sandbox:
-tools run as you, in the `mh` process. The terminal UI is young: see the
-[plan](docs/plan.md) for what comes next, and try where it goes on a
-made-up session with `cargo run -p mh-mock`.
+tools run as you, in the `mh` process. See the [plan](docs/plan.md) for
+what comes next.
 
 - The tools a coding agent needs: read, search and edit files, run
   commands, hand work to subagents, search the web and fetch pages. See
