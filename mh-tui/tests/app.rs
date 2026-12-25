@@ -3,6 +3,8 @@
 
 //! Tests of the screen driven by the mouse and the keys.
 
+use std::time::Duration;
+
 use mh_core::tools::Image;
 use mh_core::{Command, SessionSummary, Skill, Thinking, TokenUsage, ToolDetails};
 use mh_tui::app::{Action, App, Focus, StatusInfo};
@@ -374,6 +376,35 @@ fn the_title_tells_what_the_agent_does() {
     assert_eq!(screen.app.title(), "mh: Working");
     screen.app.end_prompt(Some(Ok(())));
     assert_eq!(screen.app.title(), "mh");
+}
+
+#[test]
+fn the_bell_rings_when_a_long_prompt_needs_the_user() {
+    let mut app = App::new(conversation(), status(), History::default());
+    let long = Duration::from_secs(10);
+    let run = |app: &mut App, elapsed, outcome| {
+        app.start_prompt("go");
+        app.set_elapsed(elapsed);
+        app.end_prompt(outcome);
+        app.take_bell()
+    };
+
+    // Off unless asked for.
+    assert_eq!(run(&mut app, long, Some(Ok(()))), None);
+
+    app.set_notify(true);
+    assert_eq!(run(&mut app, Duration::ZERO, Some(Ok(()))), None);
+    assert_eq!(run(&mut app, long, Some(Ok(()))), Some("Prompt done"));
+    assert_eq!(app.take_bell(), None);
+    let failed = Some(Err("boom".to_owned()));
+    assert_eq!(run(&mut app, long, failed), Some("Prompt failed"));
+    // Stopped by the user, who is there.
+    assert_eq!(run(&mut app, long, None), None);
+
+    app.start_prompt("go");
+    app.set_elapsed(long);
+    app.ask("Proceed?", &[]);
+    assert_eq!(app.take_bell(), Some("Question waiting"));
 }
 
 #[test]

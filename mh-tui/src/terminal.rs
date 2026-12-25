@@ -62,6 +62,13 @@ impl Screen {
         }
         Ok(())
     }
+
+    /// Ring the bell, and tell `reason` in a desktop notification on the
+    /// terminals that take OSC 777.
+    pub fn ring(&self, reason: &str) -> io::Result<()> {
+        let notify = format!("\x1b]777;notify;mh;{reason}\x07");
+        execute!(io::stdout(), Print('\x07'), Print(notify))
+    }
 }
 
 impl Drop for Screen {

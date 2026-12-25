@@ -12,6 +12,7 @@ auto_compact_tokens = 100000
 searxng_url = "https://searx.example.org"
 web_hosts = ["docs.rs", "github.com"]
 pass_env = ["CC", "CFLAGS"]
+notify = true
 
 [permissions]
 deny = ["web_search"]
@@ -38,6 +39,7 @@ mh --config ~/.mh/review.toml "review the last commit"
 | `generic.searxng_url`         | Base URL of a SearXNG instance for `web_search`, with its JSON format on                       | DuckDuckGo      |
 | `generic.web_hosts`           | Only hosts `web_fetch` reaches, with their subdomains and private addresses; bare host names   | any public host |
 | `generic.pass_env`            | Environment variables passed to commands, on top of the [usual ones](#environment-of-commands) | none            |
+| `generic.notify`              | Ring the terminal bell when a prompt that ran for 10 seconds or more ends or asks a question   | `false`         |
 | `permissions.allow`           | Tools that run without asking, which every tool does unless `ask` or `deny` lists it           | all tools       |
 | `permissions.ask`             | Tools that wait for an approval; not offered without a terminal UI                             | none            |
 | `permissions.deny`            | Tools the model does not get                                                                   | none            |

@@ -21,6 +21,9 @@
 //! # Also pass these environment variables to commands, which otherwise
 //! # get only PATH, HOME, USER, LOGNAME, SHELL, LANG, TERM and LC_*.
 //! pass_env = ["CC", "CFLAGS"]
+//! # Ring the terminal bell when a prompt that ran for 10 seconds or more
+//! # ends or asks a question.
+//! notify = false
 //!
 //! [permissions]
 //! # Tools that run without asking, even when listed below; all of them
@@ -97,6 +100,9 @@ pub struct GenericConfig {
     pub web_hosts: Vec<String>,
     /// Environment variables also passed to commands.
     pub pass_env: Vec<String>,
+    /// Ring the bell when a long prompt ends or asks a question.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub notify: bool,
 }
 
 /// The `[permissions]` section: tools by name, `*` for all of them. See

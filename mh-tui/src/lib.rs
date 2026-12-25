@@ -62,6 +62,7 @@ pub async fn run(setup: Setup, signals: Signals) -> Result<ExitCode, Error> {
         pick_session,
         credential,
         agents,
+        notify,
     } = setup;
     let cwd = std::env::current_dir()?;
     let mut conversation = Conversation::default();
@@ -105,6 +106,7 @@ pub async fn run(setup: Setup, signals: Signals) -> Result<ExitCode, Error> {
         app: App::new(conversation, status, history),
     };
     ui.app.set_info(info);
+    ui.app.set_notify(notify);
     ui.app.complete_files_in(cwd);
     ui.app.complete_custom(&chat.commands, chat.agent.skills());
     ui.draw()?;
@@ -170,6 +172,9 @@ impl Ui {
         let app = &mut self.app;
         self.screen.terminal.draw(|frame| app.draw(frame))?;
         self.screen.set_title(app.title())?;
+        if let Some(reason) = app.take_bell() {
+            self.screen.ring(reason)?;
+        }
         Ok(())
     }
 

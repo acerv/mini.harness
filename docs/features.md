@@ -41,6 +41,11 @@ show it in the conversation.
 - The terminal title tells what the agent does (`mh: Thinking`,
   `mh: Running`, `mh: Question`), and is `mh` when idle. The title from
   before comes back on exit, in the terminals that keep it.
+- With `notify = true` in the config file, `mh` rings the terminal bell
+  when a prompt that ran for 10 seconds or more ends or asks a question.
+  Terminals that take OSC 777 (foot, Ghostty, WezTerm, …) also show a
+  desktop notification telling why (`Prompt done`, `Prompt failed`,
+  `Question waiting`).
 - Enter sends the prompt; Shift-Enter, Alt-Enter or Ctrl-J starts a new
   line. Up and Down past the first and last lines bring back the prompts
   sent before, kept in `~/.mh/history`. While the agent works, what you

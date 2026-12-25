@@ -272,6 +272,8 @@ pub struct Setup {
     pub credential: Option<(AdapterKind, CredentialSource)>,
     /// The `AGENTS.md` files in the system prompt.
     pub agents: Vec<PathBuf>,
+    /// Whether to ring the bell when a long prompt ends or asks.
+    pub notify: bool,
 }
 
 async fn run(
@@ -394,6 +396,7 @@ fn setup(args: &Args, config: &Config, cwd: &Path, interactive: bool) -> Result<
         pick_session: args.resume_session.as_deref() == Some(""),
         credential,
         agents,
+        notify: config.generic.notify,
     })
 }
 

@@ -43,6 +43,9 @@ const WHEEL_ROWS: usize = 3;
 /// The terminal title when idle, and the start of it when busy.
 const TITLE: &str = "mh";
 
+/// How long a prompt runs before its end, or a question, rings the bell.
+const LONG_PROMPT: Duration = Duration::from_secs(10);
+
 /// What the user asked for.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Action {
@@ -192,6 +195,10 @@ pub struct App {
     markdown: markdown::Cache,
     /// What the logo tells next to it, until another conversation shows.
     info: Vec<Info>,
+    /// Whether to ring the bell when a long prompt ends or asks.
+    notify: bool,
+    /// Why the bell is due, until the next draw rings it.
+    bell: Option<&'static str>,
 }
 
 impl App {
@@ -238,6 +245,8 @@ impl App {
             tree_rows: Vec::new(),
             markdown: markdown::Cache::default(),
             info: Vec::new(),
+            notify: false,
+            bell: None,
         }
     }
 
@@ -334,11 +343,43 @@ impl App {
         self.conversation.interrupt();
         self.ask = None;
         match outcome {
-            Some(Ok(())) => self.summary(),
-            Some(Err(error)) => self.notice(&format!("error: {error}")),
+            Some(Ok(())) => {
+                self.ring_if_long("Prompt done");
+                self.summary();
+            }
+            Some(Err(error)) => {
+                self.ring_if_long("Prompt failed");
+                self.notice(&format!("error: {error}"));
+            }
             None => self.notice("stopped"),
         }
         self.busy = None;
+    }
+
+    /// Make the work that runs look started `elapsed` ago, for tests.
+    pub fn set_elapsed(&mut self, elapsed: Duration) {
+        if self.busy.is_some() {
+            self.busy = Instant::now().checked_sub(elapsed);
+        }
+    }
+
+    /// Ring the bell when a long prompt ends or asks a question.
+    pub fn set_notify(&mut self, notify: bool) {
+        self.notify = notify;
+    }
+
+    /// Why the bell is due, if it is, clearing it.
+    pub fn take_bell(&mut self) -> Option<&'static str> {
+        self.bell.take()
+    }
+
+    /// Make the bell due for `reason` when the work has run for long, as
+    /// the user may have stopped watching it.
+    fn ring_if_long(&mut self, reason: &'static str) {
+        let long = self.busy.is_some_and(|t| t.elapsed() >= LONG_PROMPT);
+        if self.notify && long {
+            self.bell = Some(reason);
+        }
     }
 
     /// Tell how long the work ran, the tools it called and the tokens the
@@ -402,6 +443,7 @@ impl App {
         self.ask = Some(Ask::new(text, options));
         self.focus = Focus::Prompt;
         self.follow = true;
+        self.ring_if_long("Question waiting");
     }
 
     /// `text` waits for the agent, which takes it in its next turn.
