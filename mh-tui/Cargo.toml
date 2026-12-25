@@ -18,7 +18,7 @@ mh-cli.workspace = true
 mh-core.workspace = true
 ratatui.workspace = true
 serde_json.workspace = true
-tokio = { workspace = true, features = ["macros", "sync", "time"] }
+tokio = { workspace = true, features = ["macros", "rt", "sync", "time"] }
 tui-markdown.workspace = true
 unicode-width.workspace = true
 

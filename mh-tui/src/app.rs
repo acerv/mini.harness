@@ -4,12 +4,10 @@
 //! What the screen shows, and how it answers the mouse and the keys.
 
 use std::collections::HashSet;
-use std::io::{self, Write};
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
-use base64::Engine;
-use base64::engine::general_purpose::STANDARD;
+use mh_core::tools::Image;
 use mh_core::{Thinking, TokenUsage};
 use ratatui::Frame;
 use ratatui::crossterm::event::{
@@ -19,6 +17,7 @@ use ratatui::layout::{Constraint, Layout, Margin, Position, Rect};
 use ratatui::style::Color;
 
 use crate::ask::Ask;
+use crate::clipboard;
 use crate::complete::Completion;
 use crate::footer::{self, Activity, Footer, SPINNER};
 use crate::history::History;
@@ -44,6 +43,8 @@ pub enum Action {
     Submit(String),
     /// Run this shell command, typed after `!`.
     Shell(String),
+    /// Paste the image of the clipboard in the prompt.
+    PasteImage,
     /// Answer the question of the agent with this.
     Answer(String),
     /// Stop the prompt that runs.
@@ -109,6 +110,8 @@ pub struct App {
     /// Whether the next prompts are planned only.
     plan: bool,
     completion: Completion,
+    /// The images pasted in the prompt, with the words naming them there.
+    images: Vec<(String, Image)>,
     /// Messages sent while the agent works, until they join.
     queued: Vec<String>,
     /// When the prompt that runs started.
@@ -153,6 +156,7 @@ impl App {
             ask: None,
             plan: false,
             completion: Completion::default(),
+            images: Vec::new(),
             queued: Vec::new(),
             busy: None,
             scroll: 0,
@@ -255,6 +259,21 @@ impl App {
     /// Complete the files of `root` after `@` in the prompt.
     pub fn complete_files_in(&mut self, root: PathBuf) {
         self.completion = Completion::new(root);
+    }
+
+    /// Put `image` in the prompt, as a word naming it.
+    pub fn paste_image(&mut self, image: Image) {
+        let name = format!("[Image #{}]", self.images.len() + 1);
+        self.input.paste(&name);
+        self.images.push((name, image));
+    }
+
+    /// Take the pasted images, with their names, that the prompt `text`
+    /// still names.
+    pub fn take_images(&mut self, text: &str) -> Vec<(String, Image)> {
+        let mut images = std::mem::take(&mut self.images);
+        images.retain(|(name, _)| text.contains(name.as_str()));
+        images
     }
 
     /// The agent asks `text`, suggesting the answers `options`.
@@ -535,7 +554,16 @@ impl App {
         let page = usize::from(self.left.height.saturating_sub(2)).max(1);
         match key.code {
             KeyCode::Char('c') if ctrl && self.busy.is_some() => return Action::Cancel,
-            KeyCode::Char('c') if ctrl && !self.input.is_empty() => self.input.clear(),
+            KeyCode::Char('c') if ctrl && !self.input.is_empty() => {
+                self.input.clear();
+                self.images.clear();
+            }
+            KeyCode::Char('v') if ctrl && self.focus == Focus::Prompt && self.ask.is_none() => {
+                if self.busy.is_none() {
+                    return Action::PasteImage;
+                }
+                self.notice("images can be pasted once the prompt ends");
+            }
             KeyCode::Char('c') if ctrl => return Action::Quit,
             KeyCode::Char('d') if ctrl && self.input.is_empty() => return Action::Quit,
             KeyCode::Char('o') if ctrl => self.toggle_all(),
@@ -700,7 +728,7 @@ impl App {
                 Some(drag) => {
                     self.selection = Some(drag);
                     // Copying is best effort: the terminal may not take it.
-                    let _ = copy(&self.selected_text());
+                    let _ = clipboard::copy(&self.selected_text());
                 }
                 None => {}
             },
@@ -814,11 +842,4 @@ impl App {
             .collect();
         lines.join("\n")
     }
-}
-
-/// Copy `text` to the clipboard of the terminal, with OSC 52.
-fn copy(text: &str) -> io::Result<()> {
-    let mut stdout = io::stdout().lock();
-    write!(stdout, "\x1b]52;c;{}\x07", STANDARD.encode(text))?;
-    stdout.flush()
 }

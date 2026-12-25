@@ -6,6 +6,7 @@
 
 pub mod app;
 pub mod ask;
+mod clipboard;
 pub mod complete;
 mod footer;
 pub mod history;
@@ -89,6 +90,14 @@ pub async fn run(setup: Setup, signals: Signals) -> Result<ExitCode, Error> {
         let quit = match action {
             Action::Submit(text) => chat.prompt(&mut ui, &text).await?,
             Action::Shell(command) => chat.shell(&mut ui, &command).await?,
+            Action::PasteImage => {
+                // The helpers may take a while.
+                match tokio::task::spawn_blocking(clipboard::paste_image).await? {
+                    Ok(image) => ui.app.paste_image(image),
+                    Err(err) => ui.app.notice(&format!("paste: {err}")),
+                }
+                false
+            }
             Action::Quit => true,
             Action::Answer(_) | Action::Cancel | Action::None => false,
         };
@@ -184,7 +193,7 @@ impl Ui {
                             question.answer(answer);
                         }
                     }
-                    Action::Shell(_) | Action::None => {}
+                    Action::Shell(_) | Action::PasteImage | Action::None => {}
                 },
                 Some(update) = updates.recv() => apply_all(update, &mut updates, &mut self.app),
                 // After the updates, so that its call shows first.
@@ -239,6 +248,9 @@ impl Chat {
         let agent = &mut self.agent;
         let expanded = mh_core::expand_command(&self.commands, text);
         agent.set_plan(ui.app.plan());
+        for (name, image) in ui.app.take_images(text) {
+            agent.attach_image(name, image);
+        }
         ui.app.start_prompt(text);
         let mut saver = PromptSaver::new(self.session.as_mut(), agent.history());
         let mut stats = PromptStats::default();

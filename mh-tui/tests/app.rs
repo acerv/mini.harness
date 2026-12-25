@@ -3,6 +3,7 @@
 
 //! Tests of the screen driven by the mouse and the keys.
 
+use mh_core::tools::Image;
 use mh_core::{Thinking, TokenUsage};
 use mh_tui::app::{Action, App, Focus, StatusInfo};
 use mh_tui::history::History;
@@ -489,4 +490,28 @@ fn an_at_word_completes_the_files() {
     screen.typed("@main");
     screen.key(KeyCode::Esc, KeyModifiers::NONE);
     assert!(!screen.screen().contains("@src/main.rs"));
+}
+
+#[test]
+fn a_pasted_image_goes_with_the_prompt_that_names_it() {
+    let mut screen = Screen::new();
+    assert_eq!(screen.ctrl('v'), Action::PasteImage);
+    let png = Image::from_bytes(b"\x89PNG\r\n\x1a\n").unwrap();
+    screen.typed("see ");
+    screen.app.paste_image(png.clone());
+    screen.app.paste_image(png);
+    screen.draw();
+    assert!(screen.screen().contains("❯ see [Image #1][Image #2]"));
+    for _ in 0.."[Image #2]".len() {
+        screen.key(KeyCode::Backspace, KeyModifiers::NONE);
+    }
+    let Action::Submit(text) = screen.key(KeyCode::Enter, KeyModifiers::NONE) else {
+        panic!("not sent");
+    };
+    let images = screen.app.take_images(&text);
+    let names: Vec<&str> = images.iter().map(|(name, _)| name.as_str()).collect();
+    assert_eq!(names, ["[Image #1]"]);
+
+    screen.app.start_prompt("go");
+    assert_eq!(screen.ctrl('v'), Action::None);
 }

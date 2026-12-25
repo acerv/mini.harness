@@ -24,6 +24,9 @@ screen. `--continue`, `--resume ID` and `--fork` open it on a session.
   ones git ignores and the hidden ones: the arrows pick one, Tab or Enter
   puts it in the prompt, Esc closes the list. The files a prompt names
   with `@path` are attached to it, as with one prompt.
+- Ctrl-V pastes the image of the clipboard, read with `wl-paste` on
+  Wayland or `xclip` on X11, as `[Image #1]` in the prompt. It goes to the
+  model with the prompt, unless you delete its name.
 - `!command` runs a shell command as `bash` runs those of the model, and
   shows it in the conversation; the model does not see it. It waits for
   the prompt that runs to end.
