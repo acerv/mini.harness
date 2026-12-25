@@ -62,7 +62,11 @@ pub fn lines(info: &[Info]) -> Vec<Line<'static>> {
                 None => vec![Span::raw(" ".repeat(width + GAP))],
             };
             if let Some(info) = info.get(row) {
-                let style = if info.warn { theme::WARN } else { theme::MUTED };
+                let style = if info.warn {
+                    theme::LOGO_WARN
+                } else {
+                    theme::MUTED
+                };
                 spans.push(Span::styled(info.text.clone(), style));
             }
             Line::from(spans)
