@@ -6,6 +6,7 @@
 
 pub mod app;
 pub mod ask;
+mod chat;
 mod clipboard;
 pub mod complete;
 mod footer;
@@ -13,36 +14,39 @@ pub mod history;
 pub mod input;
 pub mod markdown;
 pub mod model;
+pub mod picker;
+pub mod slash;
+mod snapshot;
 mod terminal;
 pub mod text;
 mod theme;
 pub mod tool_view;
 pub mod transcript;
 pub mod tree;
+pub mod undo;
 pub mod update;
 
 use std::process::ExitCode;
 use std::time::Duration;
 
-use mh_cli::{PromptSaver, PromptStats, Session, Setup, Signals};
-use mh_core::tools::{BASH_TOOL, Question};
-use mh_core::{Agent, Command, Error, Steering};
+use mh_cli::{Session, Setup, Signals};
+use mh_core::tools::Question;
+use mh_core::{Error, Steering};
 use ratatui::crossterm::event::Event;
-use serde_json::json;
 use tokio::sync::mpsc;
 use tokio::time::{MissedTickBehavior, interval};
 
 use app::{Action, App, StatusInfo};
+use chat::Chat;
 use history::History;
 use model::Conversation;
+use slash::SlashCommand;
 use terminal::{Events, Screen};
+use undo::Files;
 use update::Update;
 
 /// How often the screen moves while the agent works, for the spinner.
 const TICK: Duration = Duration::from_millis(80);
-
-/// The id of the call that shows a command of the user.
-const SHELL_CALL: &str = "shell";
 
 /// Talk with the agent of `setup` until the user leaves or a signal
 /// comes.
@@ -53,9 +57,16 @@ pub async fn run(setup: Setup, signals: Signals) -> Result<ExitCode, Error> {
         diffs,
         commands,
         warnings,
+        adapters,
+        pick_session,
     } = setup;
+    let cwd = std::env::current_dir()?;
     let mut conversation = Conversation::default();
-    for warning in &warnings {
+    let hidden = (commands.iter().map(|c| &c.name))
+        .chain(agent.skills().iter().map(|s| &s.name))
+        .filter(|name| slash::is_builtin(name))
+        .map(|name| format!("/{name} runs the command of mh, not your {name}"));
+    for warning in warnings.iter().cloned().chain(hidden) {
         conversation.notice(&format!("warning: {warning}"));
     }
     conversation.restore(agent.history(), &diffs);
@@ -73,6 +84,10 @@ pub async fn run(setup: Setup, signals: Signals) -> Result<ExitCode, Error> {
         session,
         commands,
         signals,
+        adapters,
+        models: None,
+        files: Files::spawn(cwd.clone()).ok(),
+        undo_asked: None,
     };
     let mut ui = Ui {
         screen: Screen::new()?,
@@ -80,7 +95,13 @@ pub async fn run(setup: Setup, signals: Signals) -> Result<ExitCode, Error> {
         questions,
         app: App::new(conversation, status, history),
     };
-    ui.app.complete_files_in(std::env::current_dir()?);
+    ui.app.complete_files_in(cwd);
+    ui.app.complete_custom(&chat.commands, chat.agent.skills());
+    ui.draw()?;
+    chat.check_thinking(&mut ui).await;
+    if pick_session {
+        chat.slash(&mut ui, SlashCommand::Resume(None)).await?;
+    }
     loop {
         ui.draw()?;
         let action = tokio::select! {
@@ -90,6 +111,7 @@ pub async fn run(setup: Setup, signals: Signals) -> Result<ExitCode, Error> {
         let quit = match action {
             Action::Submit(text) => chat.prompt(&mut ui, &text).await?,
             Action::Shell(command) => chat.shell(&mut ui, &command).await?,
+            Action::Slash(command) => chat.slash(&mut ui, command).await?,
             Action::PasteImage => {
                 // The helpers may take a while.
                 match tokio::task::spawn_blocking(clipboard::paste_image).await? {
@@ -98,8 +120,16 @@ pub async fn run(setup: Setup, signals: Signals) -> Result<ExitCode, Error> {
                 }
                 false
             }
+            Action::Answer(answer) => {
+                chat.answer(&mut ui, &answer).await;
+                false
+            }
+            Action::Cancel => {
+                chat.cancel(&mut ui);
+                false
+            }
             Action::Quit => true,
-            Action::Answer(_) | Action::Cancel | Action::None => false,
+            Action::None => false,
         };
         if quit {
             // The commands left in the background stop with the agent.
@@ -193,7 +223,7 @@ impl Ui {
                             question.answer(answer);
                         }
                     }
-                    Action::Shell(_) | Action::PasteImage | Action::None => {}
+                    Action::Shell(_) | Action::Slash(_) | Action::PasteImage | Action::None => {}
                 },
                 Some(update) = updates.recv() => apply_all(update, &mut updates, &mut self.app),
                 // After the updates, so that its call shows first.
@@ -230,80 +260,6 @@ impl Ui {
             }
         }
         self.app.restore_queued(steering.take());
-    }
-}
-
-/// The agent the user talks with, and what its prompts need.
-struct Chat {
-    agent: Agent,
-    session: Option<Session>,
-    commands: Vec<Command>,
-    signals: Signals,
-}
-
-impl Chat {
-    /// Run the prompt `text` while the screen stays live, and save it.
-    /// Returns whether the user or a signal asked to quit.
-    async fn prompt(&mut self, ui: &mut Ui, text: &str) -> Result<bool, Error> {
-        let agent = &mut self.agent;
-        let expanded = mh_core::expand_command(&self.commands, text);
-        agent.set_plan(ui.app.plan());
-        for (name, image) in ui.app.take_images(text) {
-            agent.attach_image(name, image);
-        }
-        ui.app.start_prompt(text);
-        let mut saver = PromptSaver::new(self.session.as_mut(), agent.history());
-        let mut stats = PromptStats::default();
-        let steering = agent.steering();
-        let (tx, updates) = mpsc::unbounded_channel();
-        let prompt = agent.prompt(expanded.as_deref().unwrap_or(text), |event| {
-            saver.on_event(&event);
-            stats.on_event(&event);
-            if let Some(update) = Update::from_event(event) {
-                let _ = tx.send(update);
-            }
-        });
-        let driven = ui
-            .drive(&mut self.signals, &steering, updates, prompt)
-            .await?;
-        if let Err(err) = saver.finish(agent.history(), stats.usage, stats.context) {
-            ui.app
-                .notice(&format!("warning: could not save session: {err}"));
-        }
-        let outcome = driven
-            .outcome
-            .map(|res| res.map(drop).map_err(|e| e.to_string()));
-        ui.end(outcome, &steering);
-        Ok(driven.quit)
-    }
-
-    /// Run the shell `command` the user typed after `!`, as `bash` runs it
-    /// for the model; nothing joins the conversation of the agent. Returns
-    /// whether the user or a signal asked to quit.
-    async fn shell(&mut self, ui: &mut Ui, command: &str) -> Result<bool, Error> {
-        ui.app.start_prompt(&format!("!{command}"));
-        let id = SHELL_CALL.to_owned();
-        ui.app.apply(Update::ToolCall {
-            id: id.clone(),
-            name: BASH_TOOL.to_owned(),
-            args: json!({ "command": command }),
-        });
-        let steering = self.agent.steering();
-        let (tx, updates) = mpsc::unbounded_channel();
-        let run = self.agent.run_command(command, |chunk| {
-            let _ = tx.send(Update::ToolOutput(chunk.to_owned()));
-        });
-        let driven = ui.drive(&mut self.signals, &steering, updates, run).await?;
-        let outcome = driven.outcome.map(|content| {
-            ui.app.apply(Update::ToolResult {
-                id,
-                content,
-                details: None,
-            });
-            Ok(())
-        });
-        ui.end(outcome, &steering);
-        Ok(driven.quit)
     }
 }
 

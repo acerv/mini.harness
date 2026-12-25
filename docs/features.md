@@ -3,7 +3,8 @@
 ## Chat
 
 `mh` with no prompt, in a terminal, opens the terminal UI in full
-screen. `--continue`, `--resume ID` and `--fork` open it on a session.
+screen. `--continue`, `--resume ID` and `--fork` open it on a session;
+`--resume` without an ID lists the sessions of the folder to pick one.
 
 - On the left, the conversation: the text of the model in Markdown, its
   thoughts and its tool calls, with their results cropped to 15 lines. Consecutive
@@ -16,10 +17,12 @@ screen. `--continue`, `--resume ID` and `--fork` open it on a session.
   thinking effort and the context used.
 - Enter sends the prompt; Shift-Enter, Alt-Enter or Ctrl-J starts a new
   line. Up and Down past the first and last lines bring back the prompts
-  sent before, kept in `~/.mh/history`. `/name` runs a custom command, or
-  asks for a skill. While the agent works, what you send waits under the activity
-  line and joins the conversation before the next request to the model.
-  What has not joined when the prompt ends goes back to the prompt.
+  sent before, kept in `~/.mh/history`. While the agent works, what you
+  send waits under the activity line and joins the conversation before
+  the next request to the model. What has not joined when the prompt ends
+  goes back to the prompt.
+- `/` lists the [commands](#commands), then the custom commands and the
+  skills, as `@` lists the files.
 - `@` lists the files of the folder that match what follows, but the
   ones git ignores and the hidden ones: the arrows pick one, Tab or Enter
   puts it in the prompt, Esc closes the list. The files a prompt names
@@ -47,6 +50,41 @@ screen. `--continue`, `--resume ID` and `--fork` open it on a session.
 - A drag selects text and copies it to the clipboard through the
   terminal (OSC 52). Shift and a drag uses the selection of the terminal.
 - The session is saved after each prompt, even a stopped one.
+
+### Commands
+
+A command runs once the prompt that runs ended. Enter on a command typed
+whole runs it; on a part, it completes the one picked.
+
+| Command             | What it does                                                           |
+| ------------------- | ---------------------------------------------------------------------- |
+| `/model [name]`     | Switch the model, or pick one of those the providers set up list       |
+| `/thinking [level]` | Set the thinking effort, or show it with the ones the model takes      |
+| `/resume [id]`      | Go on with a session of the folder, or pick one                        |
+| `/new`              | Start a new session                                                    |
+| `/fork`             | Go on in a copy of the session, which stays as it was                  |
+| `/compact [focus]`  | Sum up the conversation, keeping `focus` in mind                       |
+| `/retry`            | Send the last prompt again, without what it led to                     |
+| `/undo`             | Put the files back as they were before the last prompt, and drop it    |
+| `/copy`             | Copy the last answer to the clipboard                                  |
+| `/export [path]`    | Write the conversation as Markdown, by default to `mh-<session>.md`    |
+| `/remember <text>`  | Add a line to the `AGENTS.md` of the project, or yours with `--global` |
+| `/status`           | Show the model, the session and the tokens used                        |
+| `/help`             | Show the commands and the keys                                         |
+| `/quit`             | Leave `mh`                                                             |
+
+`/name` runs the custom command `name`, or asks for the skill `name`;
+one named as a command of `mh` cannot run, with a warning at start.
+
+`/undo` works from a copy of the files of the folder taken at start, as
+`git` lists them but with the ones not committed, and what differs from
+it before each of the last 10 prompts. It lists the files it would
+delete, restore or create, and asks before it does. A file too large
+(over 1 MiB, or past 64 MiB in all), not text, or older than the prompt
+but left out of the copy stays as it is, and is named. It goes through
+no symbolic link: one left in place of a folder makes its files fail.
+The checkpoints go with the conversation: `/new`, `/resume` and a
+compaction forget them.
 
 ## Running a prompt
 
@@ -125,7 +163,8 @@ no answer passes a rule nobody checked. The schema file is at most
   the replaced messages on compaction (but the first, which names the
   session), so long ones stay small enough to resume.
 - `--continue` goes on with the latest session of the folder,
-  `--resume ID` with any of them. A resumed session keeps its model and
+  `--resume ID` with any of them, and `--resume` alone lets you pick it
+  in the terminal UI. A resumed session keeps its model and
   thinking effort, unless `--model` or `--thinking` asks for another;
   `MH_MODEL` applies to new sessions only.
 - `--fork` goes on in a copy of the session, so you can try another
@@ -303,11 +342,3 @@ symlink is skipped. The first 100 files by name, of at most 32 KiB, are
 read; `mh` warns about a bad name or front matter, a file too large,
 and too many files. A custom command wins over a skill of the same
 name, with a warning on every run.
-
-## Waiting for the terminal UI
-
-These come with the terminal UI; `mh-core` already has what they need:
-
-- A session picker for `--resume` without an ID.
-- Slash commands and `/undo`.
-- Model discovery across the configured providers, for a model picker.

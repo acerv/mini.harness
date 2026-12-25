@@ -229,6 +229,6 @@ impl<'a> PromptSaver<'a> {
 }
 
 /// The start of a session `id`: its creation date and time.
-pub(crate) fn short_id(id: &str) -> &str {
+pub fn short_id(id: &str) -> &str {
     id.get(..15).unwrap_or(id)
 }

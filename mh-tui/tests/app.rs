@@ -4,10 +4,12 @@
 //! Tests of the screen driven by the mouse and the keys.
 
 use mh_core::tools::Image;
-use mh_core::{Thinking, TokenUsage};
+use mh_core::{Command, SessionSummary, Skill, Thinking, TokenUsage};
 use mh_tui::app::{Action, App, Focus, StatusInfo};
 use mh_tui::history::History;
 use mh_tui::model::{Conversation, Node};
+use mh_tui::picker::Picker;
+use mh_tui::slash::SlashCommand;
 use mh_tui::update::Update;
 use ratatui::Terminal;
 use ratatui::backend::TestBackend;
@@ -141,6 +143,10 @@ impl Screen {
 
     fn ctrl(&mut self, c: char) -> Action {
         self.key(KeyCode::Char(c), KeyModifiers::CONTROL)
+    }
+
+    fn input_clear(&mut self) {
+        self.ctrl('c');
     }
 
     fn typed(&mut self, text: &str) {
@@ -514,4 +520,154 @@ fn a_pasted_image_goes_with_the_prompt_that_names_it() {
 
     screen.app.start_prompt("go");
     assert_eq!(screen.ctrl('v'), Action::None);
+}
+
+#[test]
+fn a_slash_completes_the_commands_and_their_arguments() {
+    let mut screen = Screen::new();
+    screen.typed("/th");
+    let shown = screen.screen();
+    assert!(shown.contains("❯ /thinking [level]  show or set the thinking effort"));
+
+    screen.key(KeyCode::Tab, KeyModifiers::NONE);
+    assert!(screen.screen().contains("/thinking xhigh"));
+    screen.typed("h");
+    assert!(screen.screen().contains("❯ /thinking high"));
+    assert!(!screen.screen().contains("/thinking xhigh"));
+    // Enter completes, then sends.
+    assert_eq!(screen.key(KeyCode::Enter, KeyModifiers::NONE), Action::None);
+    let action = screen.key(KeyCode::Enter, KeyModifiers::NONE);
+    let high = SlashCommand::Thinking(Some("high".to_owned()));
+    assert_eq!(action, Action::Slash(high));
+
+    // A command typed whole is sent as it is.
+    screen.typed("/thinking ");
+    let action = screen.key(KeyCode::Enter, KeyModifiers::NONE);
+    assert_eq!(action, Action::Slash(SlashCommand::Thinking(None)));
+
+    // Only the efforts the model takes are offered.
+    screen
+        .app
+        .set_thinking_levels(Some(vec![Thinking::Off, Thinking::High]));
+    screen.typed("/thinking ");
+    let shown = screen.screen();
+    assert!(shown.contains("/thinking off") && shown.contains("/thinking high"));
+    assert!(!shown.contains("/thinking low"));
+}
+
+#[test]
+fn a_slash_completes_the_custom_commands_and_the_skills() {
+    let mut screen = Screen::new();
+    let command = Command {
+        name: "review".to_owned(),
+        description: "Review a change".to_owned(),
+        template: "Review $ARGUMENTS".to_owned(),
+    };
+    let skills = ["release-notes", "new", "review"].map(|name| Skill {
+        name: name.to_owned(),
+        description: format!("the {name} skill"),
+        path: name.into(),
+    });
+    screen.app.complete_custom(&[command], &skills);
+    screen.typed("/re");
+    let shown = screen.screen();
+    assert!(shown.contains("/review [args]") && shown.contains("Review a change"));
+    assert!(shown.contains("/release-notes [task]"));
+    // Hidden by a command of mh or a custom command.
+    assert!(!shown.contains("the review skill"));
+    screen.input_clear();
+    screen.typed("/new");
+    assert!(!screen.screen().contains("the new skill"));
+    screen.input_clear();
+
+    screen.typed("/rev");
+    screen.key(KeyCode::Enter, KeyModifiers::NONE);
+    screen.typed("it");
+    let action = screen.key(KeyCode::Enter, KeyModifiers::NONE);
+    assert_eq!(action, Action::Submit("/review it".to_owned()));
+}
+
+#[test]
+fn an_unknown_command_stays_in_the_prompt() {
+    let mut screen = Screen::new();
+    screen.typed("/nope");
+    assert_eq!(screen.key(KeyCode::Enter, KeyModifiers::NONE), Action::None);
+    let shown = screen.screen();
+    assert!(shown.contains("unknown command: /nope (try /help)"));
+    assert!(shown.contains("❯ /nope"));
+}
+
+#[test]
+fn commands_wait_for_the_prompt_to_end() {
+    let mut screen = Screen::new();
+    screen.app.start_prompt("go");
+    screen.typed("/new");
+    assert_eq!(screen.key(KeyCode::Enter, KeyModifiers::NONE), Action::None);
+    screen.app.end_prompt(None);
+    let action = screen.key(KeyCode::Enter, KeyModifiers::NONE);
+    assert_eq!(action, Action::Slash(SlashCommand::New));
+}
+
+#[test]
+fn a_picker_filters_and_runs_the_entry_picked() {
+    let mut screen = Screen::new();
+    let session = |id: &str, prompt: &str| SessionSummary {
+        id: id.to_owned(),
+        path: format!("{id}.jsonl").into(),
+        model: "deepseek-chat".to_owned(),
+        created_at: 0,
+        updated_at: 0,
+        message_count: 2,
+        first_prompt: Some(prompt.to_owned()),
+        forked_from: None,
+    };
+    let sessions = vec![
+        session("20260101-1", "fix the tests"),
+        session("20260102-2", "write docs"),
+    ];
+    screen.typed("draft");
+    screen
+        .app
+        .pick(Picker::sessions(sessions, Some("20260101-1")));
+    screen.draw();
+    let shown = screen.screen();
+    assert!(shown.contains("Resume a session"));
+    assert!(shown.contains("❯ fix the tests · "));
+    assert!(shown.contains("2 messages · deepseek-chat (current)"));
+
+    screen.typed("docs");
+    let shown = screen.screen();
+    assert!(!shown.contains("fix the tests") && shown.contains("❯ write docs"));
+    let action = screen.key(KeyCode::Enter, KeyModifiers::NONE);
+    let resume = SlashCommand::Resume(Some("20260102-2".to_owned()));
+    assert_eq!(action, Action::Slash(resume));
+    // What was typed in the prompt waits there.
+    assert!(screen.screen().contains("❯ draft"));
+
+    screen.app.pick(Picker::sessions(Vec::new(), None));
+    screen.draw();
+    assert!(screen.screen().contains("no session matches"));
+    screen.key(KeyCode::Esc, KeyModifiers::NONE);
+    assert!(!screen.screen().contains("Resume a session"));
+}
+
+#[test]
+fn esc_closes_a_question_of_the_ui() {
+    let mut screen = Screen::new();
+    screen
+        .app
+        .ask("Undo?", &["Undo".to_owned(), "Cancel".to_owned()]);
+    assert_eq!(screen.key(KeyCode::Esc, KeyModifiers::NONE), Action::Cancel);
+    assert!(!screen.screen().contains("Undo?"));
+}
+
+#[test]
+fn another_conversation_keeps_the_prompt() {
+    let mut screen = Screen::new();
+    screen.typed("draft");
+    screen.app.reset(Conversation::default());
+    screen.draw();
+    let shown = screen.screen();
+    assert!(shown.contains("❯ draft"));
+    assert!(!shown.contains("fix the warnings"));
 }

@@ -40,6 +40,14 @@ terminal on both ends: `mh-tui` holds the `mh` binary, and `mh-cli`
 does not know about the UI. The session files themselves are written by
 `mh-core`.
 
+In `mh-tui`, `/undo` takes a copy of the files of the folder at start,
+on a thread of its own, then a checkpoint before each prompt: what
+differs from the copy then. A checkpoint goes with the conversation it
+was taken in, told by its length and a hash of its last message, so that
+the ones of prompts sent again or compacted away are dropped. Files are
+put back through `openat` from the folder down, never through a
+symbolic link.
+
 ## Design choices
 
 - Linux only.

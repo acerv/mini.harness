@@ -18,6 +18,7 @@ use unicode_width::UnicodeWidthStr;
 use crate::ask::Ask;
 use crate::complete::Completion;
 use crate::input::Input;
+use crate::picker::Picker;
 use crate::text::truncate;
 use crate::theme;
 
@@ -68,6 +69,8 @@ pub struct Footer<'a> {
     pub input: &'a Input,
     /// The question waiting for an answer, which takes the prompt.
     pub ask: Option<&'a Ask>,
+    /// The list to pick in, which takes the keys.
+    pub picker: Option<&'a Picker>,
     /// What completes the prompt.
     pub completion: &'a Completion,
     pub activity: Option<Activity>,
@@ -98,9 +101,9 @@ impl Footer<'_> {
     }
 
     /// Rows of the completion list, which shows under the prompt but for
-    /// an answer.
+    /// an answer or a list to pick in.
     fn completion_rows(&self) -> usize {
-        if self.ask.is_some() {
+        if self.ask.is_some() || self.picker.is_some() {
             0
         } else {
             self.completion.rows()
@@ -135,7 +138,7 @@ impl Footer<'_> {
     }
 
     /// The lines over the prompt: the messages waiting for the agent, then
-    /// its question.
+    /// its question, or the list to pick in.
     fn panel(&self, width: u16) -> Vec<Line<'static>> {
         let width = usize::from(width);
         let mut lines: Vec<Line> = self
@@ -149,6 +152,9 @@ impl Footer<'_> {
             .collect();
         if let Some(ask) = self.ask {
             lines.extend(ask.lines(width));
+        }
+        if let Some(picker) = self.picker {
+            lines.extend(picker.lines(width));
         }
         lines
     }
@@ -297,18 +303,22 @@ impl Footer<'_> {
     }
 }
 
-/// `label` as a choice of a list in `width` columns, marked when picked.
-pub fn choice(label: &str, picked: bool, width: usize) -> Line<'static> {
-    let label = truncate(label, width.saturating_sub(PICK_MARK.width())).into_owned();
-    if picked {
-        Line::from(vec![
-            Span::styled(PICK_MARK, theme::PROMPT),
-            Span::styled(label, theme::ACCENT),
-        ])
+/// `label` as a choice of a list in `width` columns, marked when picked,
+/// then its `detail` as much as fits.
+pub fn choice(label: &str, detail: &str, picked: bool, width: usize) -> Line<'static> {
+    let room = width.saturating_sub(PICK_MARK.width());
+    let label = truncate(label, room).into_owned();
+    let detail = truncate(detail, room.saturating_sub(label.width())).into_owned();
+    let (mark, style) = if picked {
+        (Span::styled(PICK_MARK, theme::PROMPT), theme::ACCENT)
     } else {
-        let indent = " ".repeat(PICK_MARK.width());
-        Line::from(vec![Span::raw(indent), Span::styled(label, theme::MUTED)])
-    }
+        (Span::raw(" ".repeat(PICK_MARK.width())), theme::MUTED)
+    };
+    Line::from(vec![
+        mark,
+        Span::styled(label, style),
+        Span::styled(detail, theme::MUTED),
+    ])
 }
 
 /// Columns of the text of the prompt in `width`.

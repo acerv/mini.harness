@@ -21,7 +21,7 @@ mod text;
 
 pub use protect::{command_env, protect_self};
 pub use run::{Interactive, Setup, main};
-pub use session::{PromptSaver, Session};
+pub use session::{PromptSaver, Session, short_id};
 pub use signals::Signals;
 pub use stats::PromptStats;
 pub use text::{TRUNCATED_NOTICE, printable, pruned_notice, retry_notice, summary};

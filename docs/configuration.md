@@ -54,7 +54,7 @@ only, not `web_search` nor the commands of `bash`.
 | `--model NAME`                          | Model to use; its name picks the provider                                                       |
 | `--thinking LEVEL`                      | Thinking effort                                                                                 |
 | `-c`, `--continue`                      | Continue the latest session in this folder                                                      |
-| `-r`, `--resume ID`                     | Resume the session ID of this folder; a prefix is enough when only one session starts with it   |
+| `-r`, `--resume [ID]`                   | Resume the session ID of this folder, a prefix being enough; without, pick it in the UI         |
 | `--fork`                                | With `--continue` or `--resume`, go on in a copy of the session and leave the session as it is  |
 | `--no-session`                          | Do not read or write session files                                                              |
 | `--config PATH`                         | Config file to read; unlike the default one, it must exist                                      |

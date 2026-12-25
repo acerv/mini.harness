@@ -92,7 +92,7 @@ impl Ask {
             })
             .collect();
         let options = self.options.iter().enumerate();
-        lines.extend(options.map(|(i, option)| choice(option, i == self.pick, width)));
+        lines.extend(options.map(|(i, option)| choice(option, "", i == self.pick, width)));
         lines
     }
 }

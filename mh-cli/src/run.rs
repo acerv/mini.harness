@@ -29,6 +29,7 @@ use crate::{
     printable, protect_self, pruned_notice, retry_notice, summary,
 };
 use clap::Parser;
+use genai::adapter::AdapterKind;
 use genai::chat::ChatMessage;
 use mh_core::oauth::{OAuthProvider, OAuthStore};
 use mh_core::tools::{Diff, Engine, OutputFiles, Searcher, ToolContext, WebClient};
@@ -67,11 +68,13 @@ struct Args {
     )]
     continue_session: bool,
 
-    /// Resume the session ID
+    /// Resume the session ID, or pick one in the terminal UI
     #[arg(
         short = 'r',
         long = "resume",
         value_name = "ID",
+        num_args = 0..=1,
+        default_missing_value = "",
         group = "previous",
         conflicts_with_all = ["continue_session", "no_session"]
     )]
@@ -260,6 +263,10 @@ pub struct Setup {
     pub commands: Vec<Command>,
     /// What the user should know before the first prompt.
     pub warnings: Vec<String>,
+    /// The providers whose models the user may pick.
+    pub adapters: Vec<AdapterKind>,
+    /// Whether the user picks the session to resume.
+    pub pick_session: bool,
 }
 
 async fn run(
@@ -269,8 +276,16 @@ async fn run(
     tui: impl Interactive,
 ) -> Result<ExitCode, Error> {
     let cwd = std::env::current_dir()?;
+    // `--resume` without an ID picks the session in the terminal UI.
+    let pick = args.resume_session.as_deref() == Some("");
+    if pick && args.fork {
+        return Err("--fork needs the ID of the session to copy".into());
+    }
     if interactive(&args) {
         return tui(setup(&args, &config, &cwd, true)?, signals).await;
+    }
+    if pick {
+        return Err("--resume needs the ID of the session with a prompt".into());
     }
     let schema = args.output_schema.as_deref().map(read_schema).transpose()?;
     // Standard input may never end: a signal stops the wait.
@@ -330,6 +345,7 @@ fn setup(args: &Args, config: &Config, cwd: &Path, interactive: bool) -> Result<
     }
     let client = auth.client()?;
     let oauth = auth.oauth_logins();
+    let adapters = auth.configured_adapters();
     drop(auth);
     let agents = mh_core::find_agents_files(cwd, config::agents_path().as_deref());
     let mut skills = find_skills();
@@ -366,6 +382,8 @@ fn setup(args: &Args, config: &Config, cwd: &Path, interactive: bool) -> Result<
         diffs,
         commands: commands.commands,
         warnings,
+        adapters,
+        pick_session: args.resume_session.as_deref() == Some(""),
     })
 }
 
@@ -464,7 +482,11 @@ fn open_session(args: &Args, cwd: &Path, defaults: &GenericConfig) -> Result<Ope
         };
         return open_loaded_session(store, data, args, defaults);
     }
-    if let Some(query) = &args.resume_session {
+    if let Some(query) = args
+        .resume_session
+        .as_deref()
+        .filter(|query| !query.is_empty())
+    {
         let store = store.ok_or("cannot resume session: HOME is not set")?;
         let data = store.load(query)?;
         return open_loaded_session(store, data, args, defaults);

@@ -26,7 +26,8 @@ sandbox. Tools run in the `mh` process, as the user. The terminal UI,
 | `mh-mock`  | new                             | `mh-mock`, the layout of the UI on a made-up session, to try it before `mh-tui`           |
 
 `mh-tui` depends on `mh-core` and `mh-cli`, holds the `mh` binary, and
-adds the UI, the interactive chat, `/undo` and the session picker.
+adds the UI, the interactive chat, the slash commands, `/undo` and the
+session picker.
 `mh-cli` is a library, so that `mh-tui` can reuse its command line,
 session saving, statistics, signal handling and the protection of the
 API keys.
@@ -69,8 +70,7 @@ variables replace `HARNESS_*`.
 
 ## What waits for the TUI
 
-- Slash commands, `/undo`, themes, `--notify`, the session picker
-  (`--resume` without an ID).
+- Themes and `--notify`.
 - `--output-format json` and `stream`: the first version prints text.
 
 ## What stays

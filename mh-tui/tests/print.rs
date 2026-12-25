@@ -329,6 +329,21 @@ fn fork_goes_on_in_a_copy_of_the_session() {
 }
 
 #[test]
+fn resume_needs_an_id_with_a_prompt() {
+    let home = tempdir();
+    let out = mh(home.path()).args(["hi", "--resume"]).output().unwrap();
+    assert_eq!(out.status.code(), Some(1), "{out:?}");
+    assert!(stderr(&out).contains("--resume needs the ID"), "{out:?}");
+
+    let out = mh(home.path())
+        .args(["hi", "--resume", "--fork"])
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(1), "{out:?}");
+    assert!(stderr(&out).contains("--fork needs the ID"), "{out:?}");
+}
+
+#[test]
 fn fork_needs_a_session_to_copy() {
     let home = tempdir();
     let out = mh(home.path()).args(["--fork", "hello"]).output().unwrap();

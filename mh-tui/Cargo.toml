@@ -17,6 +17,7 @@ ignore.workspace = true
 mh-cli.workspace = true
 mh-core.workspace = true
 ratatui.workspace = true
+rustix = { workspace = true, features = ["fs"] }
 serde_json.workspace = true
 tokio = { workspace = true, features = ["macros", "rt", "sync", "time"] }
 tui-markdown.workspace = true

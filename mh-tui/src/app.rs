@@ -8,7 +8,7 @@ use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use mh_core::tools::Image;
-use mh_core::{Thinking, TokenUsage};
+use mh_core::{Command, Skill, Thinking, TokenUsage};
 use ratatui::Frame;
 use ratatui::crossterm::event::{
     Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers, MouseButton, MouseEvent, MouseEventKind,
@@ -24,6 +24,8 @@ use crate::history::History;
 use crate::input::Input;
 use crate::markdown;
 use crate::model::{Block, Conversation, Node, Status, Step, blocks};
+use crate::picker::{Outcome, Picker};
+use crate::slash::{self, SlashCommand};
 use crate::text::slice_cols;
 use crate::theme;
 use crate::transcript::{self, Row};
@@ -43,6 +45,8 @@ pub enum Action {
     Submit(String),
     /// Run this shell command, typed after `!`.
     Shell(String),
+    /// Run this command, typed after `/` or picked in a list.
+    Slash(SlashCommand),
     /// Paste the image of the clipboard in the prompt.
     PasteImage,
     /// Answer the question of the agent with this.
@@ -107,6 +111,8 @@ pub struct App {
     history: History,
     /// The question of the agent waiting for an answer.
     ask: Option<Ask>,
+    /// The list the user picks a session or a model in.
+    picker: Option<Picker>,
     /// Whether the next prompts are planned only.
     plan: bool,
     completion: Completion,
@@ -154,6 +160,7 @@ impl App {
             input: Input::default(),
             history,
             ask: None,
+            picker: None,
             plan: false,
             completion: Completion::default(),
             images: Vec::new(),
@@ -189,6 +196,23 @@ impl App {
 
     pub fn status(&self) -> &StatusInfo {
         &self.status
+    }
+
+    pub fn status_mut(&mut self) -> &mut StatusInfo {
+        &mut self.status
+    }
+
+    /// Show `conversation` instead, from its start, with the prompt and
+    /// what completes it as they are.
+    pub fn reset(&mut self, conversation: Conversation) {
+        let history = std::mem::take(&mut self.history);
+        let fresh = Self::new(conversation, self.status.clone(), history);
+        let old = std::mem::replace(self, fresh);
+        self.input = old.input;
+        self.plan = old.plan;
+        self.completion = old.completion;
+        self.images = old.images;
+        self.started = old.started;
     }
 
     pub fn expanded(&self) -> &HashSet<Block> {
@@ -242,6 +266,11 @@ impl App {
         self.conversation.start(text);
         // Its commands may change them.
         self.completion.forget_files();
+        self.start_work();
+    }
+
+    /// Work that Esc stops starts.
+    pub fn start_work(&mut self) {
         self.busy = Some(Instant::now());
         self.follow = true;
     }
@@ -258,7 +287,27 @@ impl App {
 
     /// Complete the files of `root` after `@` in the prompt.
     pub fn complete_files_in(&mut self, root: PathBuf) {
-        self.completion = Completion::new(root);
+        self.completion.set_root(root);
+    }
+
+    /// Complete `/name` with the custom `commands` and the `skills`.
+    pub fn complete_custom(&mut self, commands: &[Command], skills: &[Skill]) {
+        self.completion.set_custom(commands, skills);
+    }
+
+    /// The thinking efforts the model takes, when its provider says.
+    pub fn thinking_levels(&self) -> Option<&[Thinking]> {
+        self.completion.thinking_levels()
+    }
+
+    pub fn set_thinking_levels(&mut self, levels: Option<Vec<Thinking>>) {
+        self.completion.set_thinking_levels(levels);
+    }
+
+    /// Let the user pick in `picker`.
+    pub fn pick(&mut self, picker: Picker) {
+        self.picker = Some(picker);
+        self.focus = Focus::Prompt;
     }
 
     /// Put `image` in the prompt, as a word naming it.
@@ -357,6 +406,7 @@ impl App {
         let footer = Footer {
             input: &self.input,
             ask: self.ask.as_ref(),
+            picker: self.picker.as_ref(),
             completion: &self.completion,
             plan: self.plan,
             activity: self.activity(),
@@ -534,7 +584,9 @@ impl App {
                 Action::None
             }
             Event::Paste(text) => {
-                if self.focus == Focus::Prompt {
+                if let Some(picker) = &mut self.picker {
+                    picker.paste(&text);
+                } else if self.focus == Focus::Prompt {
                     match &mut self.ask {
                         Some(ask) => ask.answer.paste(&text),
                         None => self.input.paste(&text),
@@ -547,6 +599,19 @@ impl App {
     }
 
     fn key(&mut self, key: KeyEvent) -> Action {
+        if let Some(picker) = &mut self.picker {
+            return match picker.key(key) {
+                Some(Outcome::Run(command)) => {
+                    self.picker = None;
+                    Action::Slash(command)
+                }
+                Some(Outcome::Close) => {
+                    self.picker = None;
+                    Action::None
+                }
+                None => Action::None,
+            };
+        }
         if self.focus == Focus::Prompt && self.ask.is_none() && self.completion_key(key) {
             return Action::None;
         }
@@ -570,6 +635,11 @@ impl App {
             KeyCode::Tab => self.focus = self.focus.next(),
             KeyCode::BackTab if self.busy.is_none() => self.plan = !self.plan,
             KeyCode::Esc if self.busy.is_some() => return Action::Cancel,
+            // A question of the UI, not of the agent, which waits.
+            KeyCode::Esc if self.ask.is_some() => {
+                self.ask = None;
+                return Action::Cancel;
+            }
             KeyCode::Esc => {
                 self.selection = None;
                 self.jumped = None;
@@ -604,6 +674,13 @@ impl App {
                 let Some(item) = self.completion.selected() else {
                     return false;
                 };
+                // Enter sends a command typed whole, unless another is picked.
+                let typed = self.input.text().trim();
+                let whole = typed.eq_ignore_ascii_case(item.insert.trim())
+                    || (!typed.contains(' ') && matches!(slash::parse(typed), Some(Ok(_))));
+                if key.code == KeyCode::Enter && whole && !self.completion.navigated() {
+                    return false;
+                }
                 self.input.set_text(&item.insert);
             }
             _ => return false,
@@ -624,14 +701,22 @@ impl App {
             self.input.handle_key(key, self.history.entries());
             return Action::None;
         }
-        let text = self.input.text();
-        let shell = text.trim_start().strip_prefix('!').map(str::trim);
-        // A command waits for the prompt that runs to end.
-        let wait = shell.is_some_and(|command| command.is_empty() || self.busy.is_some());
-        if text.trim().is_empty() || wait {
+        let text = self.input.text().trim();
+        let shell = text
+            .strip_prefix('!')
+            .map(|command| command.trim().to_owned());
+        let command = slash::parse(text);
+        // Commands wait for the prompt that runs to end.
+        let busy = self.busy.is_some() && (shell.is_some() || command.is_some());
+        if text.is_empty() || busy || shell.as_deref() == Some("") {
             return Action::None;
         }
-        let shell = shell.map(str::to_owned);
+        if let Some(Err(name)) = &command
+            && !self.completion.is_custom(name)
+        {
+            self.notice(&format!("unknown command: /{name} (try /help)"));
+            return Action::None;
+        }
         let text = self.input.take();
         if let Err(err) = self.history.record(&text) {
             self.notice(&format!(
@@ -639,9 +724,10 @@ impl App {
             ));
         }
         self.follow = true;
-        match shell {
-            Some(command) => Action::Shell(command),
-            None => Action::Submit(text),
+        match (shell, command) {
+            (Some(shell), _) => Action::Shell(shell),
+            (_, Some(Ok(command))) => Action::Slash(command),
+            _ => Action::Submit(text),
         }
     }
 
