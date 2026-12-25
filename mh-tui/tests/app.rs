@@ -283,6 +283,14 @@ fn a_drag_selects_text() {
         "Let me check what clippy reports.\n\n✗ bash"
     );
     assert!(screen.app.expanded().is_empty());
+
+    // Only the text shows selected, not the blank after it.
+    let selected =
+        |x, y| screen.terminal.backend().buffer()[(x, y)].bg == Color::from_u32(0x3d59a1);
+    let end = from.x + "Let me check what clippy reports.".len() as u16;
+    assert!(selected(end - 1, from.y));
+    assert!(!selected(end, from.y));
+    assert!(!selected(from.x, from.y + 1));
 }
 
 #[test]

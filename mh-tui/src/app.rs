@@ -17,6 +17,7 @@ use ratatui::crossterm::event::{
 use ratatui::layout::{Constraint, Layout, Margin, Position, Rect};
 use ratatui::style::Color;
 use ratatui::text::Line;
+use unicode_width::UnicodeWidthStr;
 
 use crate::ask::Ask;
 use crate::clipboard;
@@ -737,20 +738,12 @@ impl App {
                     .set_style(cells.intersection(area), style);
             }
         }
-        let Some((from, to)) = self.selected() else {
-            return;
-        };
-        for row in from.0.max(self.scroll)..=to.0.min(end.saturating_sub(1)) {
-            let start = if row == from.0 { from.1 } else { 0 };
-            let stop = if row == to.0 {
-                to.1 + 1
-            } else {
-                usize::from(area.width)
-            };
+        let selected = self.selected_cols().into_iter();
+        for (row, cols) in selected.filter(|(row, _)| (self.scroll..end).contains(row)) {
             let cells = Rect {
-                x: area.x + start as u16,
+                x: area.x + cols.start as u16,
                 y: area.y + (row - self.scroll) as u16,
-                width: stop.saturating_sub(start) as u16,
+                width: cols.len() as u16,
                 height: 1,
             };
             frame
@@ -1220,18 +1213,26 @@ impl App {
         Some((a.min(b), a.max(b)))
     }
 
-    /// The text of the selection, a line per row.
-    pub fn selected_text(&self) -> String {
+    /// The rows of the selection, with the columns it takes of each: up
+    /// to the end of their text, not the blank after it.
+    fn selected_cols(&self) -> Vec<(usize, Range<usize>)> {
         let Some((from, to)) = self.selected() else {
-            return String::new();
+            return Vec::new();
         };
         let rows = self.rows.iter().enumerate().take(to.0 + 1).skip(from.0);
-        let lines: Vec<String> = rows
-            .map(|(i, row)| {
-                let start = if i == from.0 { from.1 } else { 0 };
-                let stop = if i == to.0 { to.1 + 1 } else { usize::MAX };
-                slice_cols(&row.text(), start, stop).trim_end().to_owned()
-            })
+        rows.map(|(i, row)| {
+            let start = if i == from.0 { from.1 } else { 0 };
+            let end = row.text().trim_end().width();
+            let stop = if i == to.0 { end.min(to.1 + 1) } else { end };
+            (i, start..stop.max(start))
+        })
+        .collect()
+    }
+
+    /// The text of the selection, a line per row.
+    pub fn selected_text(&self) -> String {
+        let lines: Vec<String> = (self.selected_cols().into_iter())
+            .map(|(i, cols)| slice_cols(&self.rows[i].text(), cols.start, cols.end).to_owned())
             .collect();
         lines.join("\n")
     }
