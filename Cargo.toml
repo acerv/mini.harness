@@ -30,7 +30,7 @@ futures-util = { version = "0.3", default-features = false }
 globset = "0.4"
 grep-regex = "0.1"
 grep-searcher = "0.1"
-htmd = "0.7"
+htmd = "0.8"
 ignore = "0.4"
 memchr = "2"
 ratatui = { version = "0.30", default-features = false, features = ["crossterm"] }
