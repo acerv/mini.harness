@@ -72,6 +72,11 @@ show it in the conversation.
   conversation, the arrows pick a call and Enter shows it whole; in the
   tree, Enter goes to the node picked and Space folds its turn. PageUp
   and PageDown scroll.
+- Ctrl-F searches the conversation, ignoring case, in what it shows:
+  Ctrl-O first to search the cropped results whole. The prompt takes
+  the text to find, the view goes to the last match, Up or Enter goes to
+  the one above and Down to the one below, and the status line tells
+  which one of how many, as `3/12`. Esc closes the search.
 - Shift-Tab turns plan mode on or off between prompts. In plan mode the
   model looks around with the tools that change nothing, may ask you
   questions, and answers with a plan; the others are refused. The first

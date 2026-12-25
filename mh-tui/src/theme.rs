@@ -88,6 +88,9 @@ pub const REMOVE: Style = Style::new().fg(RED);
 pub const ADD_LINE: Style = Style::new().bg(DIFF_ADD);
 pub const REMOVE_LINE: Style = Style::new().bg(DIFF_DELETE);
 pub const SELECTION: Style = Style::new().bg(BG_SEARCH);
+/// Text the search found, and the match gone to.
+pub const MATCH: Style = Style::new().fg(FG).bg(BG_SEARCH);
+pub const FOUND: Style = Style::new().fg(BG_DARK).bg(ORANGE);
 
 /// The background of the block under the mouse.
 pub const HOVER: Color = BG_HIGHLIGHT;

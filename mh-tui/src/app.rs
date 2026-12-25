@@ -28,6 +28,7 @@ use crate::logo::{self, Info};
 use crate::markdown;
 use crate::model::{Block, Conversation, Node, Status, Step, blocks};
 use crate::picker::{Outcome, Picker};
+use crate::search::Search;
 use crate::slash::{self, SlashCommand};
 use crate::text::{Tokens, slice_cols};
 use crate::theme;
@@ -93,6 +94,8 @@ enum Pending {
     Top(Node),
     /// The first row of the block shows.
     Reveal(Block),
+    /// The row shows.
+    Row(usize),
 }
 
 /// The model, its effort and the size of the conversation, for the
@@ -199,6 +202,8 @@ pub struct App {
     notify: bool,
     /// Why the bell is due, until the next draw rings it.
     bell: Option<&'static str>,
+    /// The search in the conversation, while open.
+    search: Option<Search>,
 }
 
 impl App {
@@ -247,6 +252,7 @@ impl App {
             info: Vec::new(),
             notify: false,
             bell: None,
+            search: None,
         }
     }
 
@@ -414,6 +420,7 @@ impl App {
 
     /// Let the user pick in `picker`.
     pub fn pick(&mut self, picker: Picker) {
+        self.search = None;
         self.picker = Some(picker);
         self.focus = Focus::Prompt;
     }
@@ -441,6 +448,7 @@ impl App {
     /// The agent asks `text`, suggesting the answers `options`.
     pub fn ask(&mut self, text: &str, options: &[String]) {
         self.ask = Some(Ask::new(text, options));
+        self.search = None;
         self.focus = Focus::Prompt;
         self.follow = true;
         self.ring_if_long("Question waiting");
@@ -535,34 +543,37 @@ impl App {
         format!("{TITLE}: {activity}")
     }
 
-    pub fn draw(&mut self, frame: &mut Frame) {
-        use Constraint::{Fill, Length};
-        let spinner_frame = self.spinner_frame();
-        let footer = Footer {
+    /// The footer as it shows now.
+    fn footer(&self) -> Footer<'_> {
+        Footer {
             input: &self.input,
             ask: self.ask.as_ref(),
             picker: self.picker.as_ref(),
             completion: &self.completion,
+            search: self.search.as_ref(),
             plan: self.plan,
             activity: self.activity(),
             queued: &self.queued,
-            frame: spinner_frame,
+            frame: self.spinner_frame(),
             cursor: self.focus == Focus::Prompt,
             model: &self.status.model,
             thinking: self.status.thinking,
             context: self.status.context,
             compact_at: self.status.compact_at,
             folder: &self.folder,
-        };
+        }
+    }
+
+    pub fn draw(&mut self, frame: &mut Frame) {
+        use Constraint::{Fill, Length};
         // A narrow terminal leaves the whole width to the conversation.
         let wide = frame.area().width >= tree::MIN_SCREEN_WIDTH;
         let side = if wide { tree::WIDTH } else { 0 };
         let [main, side] = Layout::horizontal([Fill(1), Length(side)]).areas(frame.area());
         frame.buffer_mut().set_style(main, theme::BASE);
         let main = main.inner(Margin::new(1, 0));
-        let [left, bottom] =
-            Layout::vertical([Fill(1), Length(footer.height(main.width))]).areas(main);
-        self.input_area = footer.render(frame, bottom);
+        let footer_height = self.footer().height(main.width);
+        let [left, bottom] = Layout::vertical([Fill(1), Length(footer_height)]).areas(main);
         self.left = left;
         self.tree = if wide {
             self.draw_side(frame, side)
@@ -573,7 +584,7 @@ impl App {
             Rect::default()
         };
 
-        let spinner = SPINNER[spinner_frame];
+        let spinner = SPINNER[self.spinner_frame()];
         self.rows = transcript::rows(
             &self.conversation,
             &self.expanded,
@@ -591,6 +602,9 @@ impl App {
             });
             self.rows.splice(0..0, logo);
         }
+        if let Some(row) = self.search.as_mut().and_then(|s| s.update(&self.rows)) {
+            self.pending = Some(Pending::Row(row));
+        }
         self.tree_rows = if wide {
             tree::rows(&self.conversation, &self.folded, self.tree.width, spinner)
         } else {
@@ -600,6 +614,8 @@ impl App {
 
         self.draw_transcript(frame);
         self.draw_tree(frame);
+        // Last, as it tells what the search found.
+        self.input_area = self.footer().render(frame, bottom);
     }
 
     /// The side bar in `side`: its border, the plan at its top, and the
@@ -637,17 +653,19 @@ impl App {
     fn settle_scroll(&mut self) {
         let height = usize::from(self.left.height);
         let first = |f: &dyn Fn(&Row) -> bool| self.rows.iter().position(f);
+        let reveal = |row: usize| {
+            if row < self.scroll {
+                row
+            } else if row >= self.scroll + height {
+                row + 1 - height
+            } else {
+                self.scroll
+            }
+        };
         let target = match self.pending.take() {
             Some(Pending::Top(node)) => first(&|r| r.node == Some(node)),
-            Some(Pending::Reveal(block)) => first(&|r| r.block == Some(block)).map(|row| {
-                if row < self.scroll {
-                    row
-                } else if row >= self.scroll + height {
-                    row + 1 - height
-                } else {
-                    self.scroll
-                }
-            }),
+            Some(Pending::Reveal(block)) => first(&|r| r.block == Some(block)).map(reveal),
+            Some(Pending::Row(row)) => Some(reveal(row)),
             None => None,
         };
         if let Some(row) = target.filter(|&row| row != self.scroll) {
@@ -688,6 +706,25 @@ impl App {
                     ..area
                 },
             );
+        }
+        if let Some(search) = &self.search {
+            let shown = self.scroll..end;
+            for m in search.matches().iter().filter(|m| shown.contains(&m.row)) {
+                let cells = Rect {
+                    x: area.x + m.cols.start as u16,
+                    y: area.y + (m.row - self.scroll) as u16,
+                    width: m.cols.len() as u16,
+                    height: 1,
+                };
+                let style = if search.is_current(m) {
+                    theme::FOUND
+                } else {
+                    theme::MATCH
+                };
+                frame
+                    .buffer_mut()
+                    .set_style(cells.intersection(area), style);
+            }
         }
         let Some((from, to)) = self.selected() else {
             return;
@@ -819,6 +856,9 @@ impl App {
                 None => Action::None,
             };
         }
+        if let Some(action) = self.search_key(key) {
+            return action;
+        }
         if self.focus == Focus::Prompt && self.ask.is_none() && self.completion_key(key) {
             return Action::None;
         }
@@ -839,6 +879,10 @@ impl App {
             KeyCode::Char('c') if ctrl => return Action::Quit,
             KeyCode::Char('d') if ctrl && self.input.is_empty() => return Action::Quit,
             KeyCode::Char('o') if ctrl => self.toggle_all(),
+            KeyCode::Char('f') if ctrl && self.ask.is_none() => {
+                self.search = Some(Search::default());
+                self.focus = Focus::Prompt;
+            }
             KeyCode::Tab => {
                 self.focus = self.focus.next();
                 // A hidden tree takes no keys.
@@ -869,6 +913,23 @@ impl App {
             },
         }
         Action::None
+    }
+
+    /// Search with `key`, while searching. Esc closes the search, and so
+    /// does Ctrl-C unless it stops the prompt; Ctrl-O and the pages go
+    /// through.
+    fn search_key(&mut self, key: KeyEvent) -> Option<Action> {
+        let search = self.search.as_mut()?;
+        let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
+        match key.code {
+            KeyCode::Char('c') if ctrl && self.busy.is_some() => return None,
+            KeyCode::Char('o') if ctrl => return None,
+            KeyCode::PageUp | KeyCode::PageDown => return None,
+            KeyCode::Esc => self.search = None,
+            KeyCode::Char('c') if ctrl => self.search = None,
+            _ => search.key(key),
+        }
+        Some(Action::None)
     }
 
     /// Pick with `key` in the completion list, if open. Returns whether

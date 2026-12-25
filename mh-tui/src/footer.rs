@@ -18,6 +18,7 @@ use crate::ask::Ask;
 use crate::complete::Completion;
 use crate::input::Input;
 use crate::picker::Picker;
+use crate::search::Search;
 use crate::text::{Tokens, tilde, truncate};
 use crate::theme;
 use crate::transcript::format_elapsed;
@@ -32,6 +33,8 @@ const HINT: &str = "Type a message…";
 const BUSY_HINT: &str = "Type a message to send while the agent works…";
 
 const PLAN_HINT: &str = "Describe what to plan… (shift+tab to leave plan mode)";
+
+const SEARCH_HINT: &str = "Search the conversation…";
 
 /// Cells of the thinking effort gauge: one per level above off.
 const EFFORT_CELLS: usize = Thinking::ALL.len() - 2;
@@ -75,6 +78,8 @@ pub struct Footer<'a> {
     pub picker: Option<&'a Picker>,
     /// What completes the prompt.
     pub completion: &'a Completion,
+    /// The search in the conversation, which takes the prompt.
+    pub search: Option<&'a Search>,
     pub activity: Option<Activity>,
     /// Messages sent while the agent works, waiting for it.
     pub queued: &'a [String],
@@ -105,7 +110,7 @@ impl Footer<'_> {
     /// Rows of the completion list, which shows under the prompt but for
     /// an answer or a list to pick in.
     fn completion_rows(&self) -> usize {
-        if self.ask.is_some() || self.picker.is_some() {
+        if self.ask.is_some() || self.picker.is_some() || self.search.is_some() {
             0
         } else {
             self.completion.rows()
@@ -117,10 +122,12 @@ impl Footer<'_> {
         rows.clamp(1, MAX_EDITOR_ROWS)
     }
 
-    /// What the top rule names, and its style: a command for the shell, or
-    /// plan mode.
+    /// What the top rule names, and its style: the search, a command for
+    /// the shell, or plan mode.
     fn mode(&self) -> Option<(&'static str, Style)> {
-        if self.ask.is_none() && self.input.text().trim_start().starts_with('!') {
+        if self.search.is_some() {
+            Some((" search ", theme::ACCENT))
+        } else if self.ask.is_none() && self.input.text().trim_start().starts_with('!') {
             Some((" shell ", theme::WARN))
         } else if self.plan {
             Some((" plan ", theme::PLAN))
@@ -131,6 +138,9 @@ impl Footer<'_> {
 
     /// What the prompt edits, and what it shows while empty.
     fn editor(&self) -> (&Input, &'static str) {
+        if let Some(search) = self.search {
+            return (&search.query, SEARCH_HINT);
+        }
         match self.ask {
             Some(ask) => (&ask.answer, ask.hint()),
             None if self.activity.is_some() => (self.input, BUSY_HINT),
@@ -289,10 +299,13 @@ impl Footer<'_> {
             text,
             if near { theme::WARN } else { theme::MUTED },
         ));
-        let mut right = match self.activity {
-            Some(_) => vec!["esc to cancel", "ctrl+o expand all"],
-            None => vec![self.folder],
+        let found = self.search.map(Search::status);
+        let mut right = match (&found, self.activity) {
+            (Some(found), _) => vec![found.as_str(), "↑↓ to move", "esc to close"],
+            (None, Some(_)) => vec!["esc to cancel", "ctrl+o expand all"],
+            (None, None) => vec![self.folder],
         };
+        right.retain(|text| !text.is_empty());
         let left_width: usize = left.iter().map(Span::width).sum();
         let mut text = right.join(" · ");
         while !right.is_empty() && left_width + STATUS_GAP + text.width() > width {

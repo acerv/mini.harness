@@ -16,6 +16,7 @@ pub mod logo;
 pub mod markdown;
 pub mod model;
 pub mod picker;
+pub mod search;
 pub mod slash;
 mod snapshot;
 mod terminal;

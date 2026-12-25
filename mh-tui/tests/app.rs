@@ -21,6 +21,7 @@ use ratatui::crossterm::event::{
     Event, KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind,
 };
 use ratatui::layout::Position;
+use ratatui::style::Color;
 use serde_json::json;
 
 const HEIGHT: u16 = 45;
@@ -171,6 +172,16 @@ impl Screen {
             .map(|row| row.iter().map(|cell| cell.symbol()).collect())
             .collect();
         lines.join("\n")
+    }
+
+    /// The cell where `text` starts on the screen.
+    fn at(&self, text: &str) -> (u16, u16) {
+        let screen = self.screen();
+        let (y, line) = (screen.lines().enumerate())
+            .find(|(_, line)| line.contains(text))
+            .unwrap();
+        let x = line[..line.find(text).unwrap()].chars().count();
+        (x as u16, y as u16)
     }
 
     /// Scroll the transcript to its top.
@@ -405,6 +416,42 @@ fn the_bell_rings_when_a_long_prompt_needs_the_user() {
     app.set_elapsed(long);
     app.ask("Proceed?", &[]);
     assert_eq!(app.take_bell(), Some("Question waiting"));
+}
+
+#[test]
+fn ctrl_f_searches_the_conversation() {
+    let mut screen = Screen::new();
+    screen.typed("draft");
+    screen.ctrl('f');
+    assert!(screen.screen().contains("❯ Search the conversation…"));
+    assert!(screen.screen().contains("── search ─"));
+
+    // Ignoring case, the last match first.
+    screen.typed("CLIPPY");
+    let rows = screen.app.rows().iter().map(|r| r.text().to_lowercase());
+    let n = rows
+        .map(|text| text.matches("clippy").count())
+        .sum::<usize>();
+    assert!(n >= 2);
+    assert!(screen.screen().contains(&format!("{n}/{n}")));
+    let (x, y) = screen.at("cargo clippy");
+    let found = screen.terminal.backend().buffer()[(x + 6, y)].bg;
+    assert_eq!(found, Color::Rgb(255, 158, 100));
+
+    // Up and Enter go up, Down goes down, round the ends.
+    screen.key(KeyCode::Up, KeyModifiers::NONE);
+    assert!(screen.screen().contains(&format!("{}/{n}", n - 1)));
+    screen.key(KeyCode::Down, KeyModifiers::NONE);
+    screen.key(KeyCode::Down, KeyModifiers::NONE);
+    assert!(screen.screen().contains(&format!("1/{n}")));
+    screen.key(KeyCode::Enter, KeyModifiers::NONE);
+    assert!(screen.screen().contains(&format!("{n}/{n}")));
+
+    screen.typed("zzz");
+    assert!(screen.screen().contains("no match"));
+    screen.key(KeyCode::Esc, KeyModifiers::NONE);
+    assert!(screen.screen().contains("❯ draft"));
+    assert!(!screen.screen().contains("no match"));
 }
 
 #[test]
