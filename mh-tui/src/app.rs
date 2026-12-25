@@ -40,6 +40,9 @@ const SPINNER_FRAME: Duration = Duration::from_millis(80);
 /// Rows a turn of the mouse wheel scrolls.
 const WHEEL_ROWS: usize = 3;
 
+/// The terminal title when idle, and the start of it when busy.
+const TITLE: &str = "mh";
+
 /// What the user asked for.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Action {
@@ -478,6 +481,16 @@ impl App {
             elapsed: started.elapsed(),
             tokens: self.prompt_output,
         })
+    }
+
+    /// The terminal title: what the agent does, as the activity tells.
+    pub fn title(&self) -> String {
+        let activity = match self.activity() {
+            _ if self.ask.is_some() => "Question",
+            Some(activity) => activity.label,
+            None => return TITLE.to_owned(),
+        };
+        format!("{TITLE}: {activity}")
     }
 
     pub fn draw(&mut self, frame: &mut Frame) {

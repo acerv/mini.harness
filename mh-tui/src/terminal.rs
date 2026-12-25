@@ -15,31 +15,64 @@ use ratatui::crossterm::event::{
     Event,
 };
 use ratatui::crossterm::execute;
+use ratatui::crossterm::style::Print;
+use ratatui::crossterm::terminal::SetTitle;
 use tokio::sync::mpsc;
 
 /// Longest wait of the reader for an event before it looks whether to
 /// stop.
 const EVENT_POLL: Duration = Duration::from_millis(20);
 
+/// Save the terminal title on the stack of the terminal (xterm), to put it
+/// back on exit; terminals without the stack ignore it.
+const PUSH_TITLE: &str = "\x1b[22;0t";
+const POP_TITLE: &str = "\x1b[23;0t";
+
 /// The terminal in full screen, with the mouse and bracketed paste, given
-/// back as it was when dropped.
-pub struct Screen(pub DefaultTerminal);
+/// back as it was when dropped, its title included.
+pub struct Screen {
+    pub terminal: DefaultTerminal,
+    /// The title set last.
+    title: String,
+}
 
 impl Screen {
     pub fn new() -> io::Result<Self> {
         let terminal = ratatui::try_init()?;
         // Built first, so that its drop gives the terminal back if what
         // follows fails.
-        let screen = Self(terminal);
-        execute!(io::stdout(), EnableMouseCapture, EnableBracketedPaste)?;
+        let screen = Self {
+            terminal,
+            title: String::new(),
+        };
+        execute!(
+            io::stdout(),
+            EnableMouseCapture,
+            EnableBracketedPaste,
+            Print(PUSH_TITLE)
+        )?;
         Ok(screen)
+    }
+
+    /// Show `title` in the title bar, when it changed.
+    pub fn set_title(&mut self, title: String) -> io::Result<()> {
+        if title != self.title {
+            execute!(io::stdout(), SetTitle(&title))?;
+            self.title = title;
+        }
+        Ok(())
     }
 }
 
 impl Drop for Screen {
     fn drop(&mut self) {
         // Nothing to do about a terminal that does not answer.
-        let _ = execute!(io::stdout(), DisableBracketedPaste, DisableMouseCapture);
+        let _ = execute!(
+            io::stdout(),
+            DisableBracketedPaste,
+            DisableMouseCapture,
+            Print(POP_TITLE)
+        );
         ratatui::restore();
     }
 }

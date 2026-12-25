@@ -363,6 +363,20 @@ fn while_busy_messages_wait_and_esc_stops() {
 }
 
 #[test]
+fn the_title_tells_what_the_agent_does() {
+    let mut screen = Screen::new();
+    assert_eq!(screen.app.title(), "mh");
+    screen.app.start_prompt("go");
+    assert_eq!(screen.app.title(), "mh: Working");
+    screen.app.ask("Allow bash?", &["Yes".to_owned()]);
+    assert_eq!(screen.app.title(), "mh: Question");
+    screen.key(KeyCode::Enter, KeyModifiers::NONE);
+    assert_eq!(screen.app.title(), "mh: Working");
+    screen.app.end_prompt(Some(Ok(())));
+    assert_eq!(screen.app.title(), "mh");
+}
+
+#[test]
 fn a_queued_message_leaves_the_queue_when_it_joins() {
     let mut screen = Screen::new();
     screen.app.start_prompt("go");

@@ -168,7 +168,8 @@ struct Driven<T> {
 impl Ui {
     fn draw(&mut self) -> Result<(), Error> {
         let app = &mut self.app;
-        self.screen.0.draw(|frame| app.draw(frame))?;
+        self.screen.terminal.draw(|frame| app.draw(frame))?;
+        self.screen.set_title(app.title())?;
         Ok(())
     }
 
