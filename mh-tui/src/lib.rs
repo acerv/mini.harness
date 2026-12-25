@@ -6,6 +6,7 @@
 
 pub mod app;
 pub mod ask;
+pub mod complete;
 mod footer;
 pub mod history;
 pub mod input;
@@ -78,6 +79,7 @@ pub async fn run(setup: Setup, signals: Signals) -> Result<ExitCode, Error> {
         questions,
         app: App::new(conversation, status, history),
     };
+    ui.app.complete_files_in(std::env::current_dir()?);
     loop {
         ui.draw()?;
         let action = tokio::select! {

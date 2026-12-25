@@ -457,3 +457,36 @@ fn a_line_after_a_bang_is_a_command_once_idle() {
     assert_eq!(screen.key(KeyCode::Enter, KeyModifiers::NONE), Action::None);
     assert!(screen.screen().contains("❯ !ls"));
 }
+
+#[test]
+fn an_at_word_completes_the_files() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::create_dir(dir.path().join("src")).unwrap();
+    for file in ["src/main.rs", "src/lib.rs", "README.md"] {
+        std::fs::write(dir.path().join(file), "").unwrap();
+    }
+    let mut screen = Screen::new();
+    screen.app.complete_files_in(dir.path().to_owned());
+    screen.typed("look at @rs");
+    let shown = screen.screen();
+    assert!(shown.contains("❯ @src/lib.rs"));
+    assert!(shown.contains("  @src/main.rs"));
+    assert!(!shown.contains("@README.md"));
+
+    screen.key(KeyCode::Down, KeyModifiers::NONE);
+    screen.key(KeyCode::Tab, KeyModifiers::NONE);
+    assert!(screen.screen().contains("❯ look at @src/main.rs"));
+    assert!(!screen.screen().contains("@src/lib.rs"));
+
+    // Enter takes the item picked, then sends.
+    screen.typed("and @READ");
+    assert_eq!(screen.key(KeyCode::Enter, KeyModifiers::NONE), Action::None);
+    let action = screen.key(KeyCode::Enter, KeyModifiers::NONE);
+    let sent = "look at @src/main.rs and @README.md";
+    assert_eq!(action, Action::Submit(sent.to_owned() + " "));
+
+    // Esc closes the list.
+    screen.typed("@main");
+    screen.key(KeyCode::Esc, KeyModifiers::NONE);
+    assert!(!screen.screen().contains("@src/main.rs"));
+}

@@ -13,6 +13,7 @@ path = "src/main.rs"
 [dependencies]
 base64.workspace = true
 genai.workspace = true
+ignore.workspace = true
 mh-cli.workspace = true
 mh-core.workspace = true
 ratatui.workspace = true

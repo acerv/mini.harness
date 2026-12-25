@@ -8,16 +8,16 @@
 use ratatui::crossterm::event::{KeyCode, KeyEvent};
 use ratatui::text::{Line, Span};
 
+use crate::footer::choice;
 use crate::input::Input;
-use crate::text::{truncate, wrap};
+use crate::text::wrap;
 use crate::theme;
 
 /// Most rows of the question that show.
 const MAX_QUESTION_ROWS: usize = 10;
 
-/// What marks the question, and the option picked.
+/// What marks the question.
 const QUESTION_MARK: &str = "? ";
-const PICK_MARK: &str = "❯ ";
 
 #[derive(Debug)]
 pub struct Ask {
@@ -91,18 +91,8 @@ impl Ask {
                 ])
             })
             .collect();
-        for (i, option) in self.options.iter().enumerate() {
-            let option = truncate(option, room).into_owned();
-            let line = if i == self.pick {
-                Line::from(vec![
-                    Span::styled(PICK_MARK, theme::PROMPT),
-                    Span::styled(option, theme::ACCENT),
-                ])
-            } else {
-                Line::from(vec![Span::raw("  "), Span::styled(option, theme::MUTED)])
-            };
-            lines.push(line);
-        }
+        let options = self.options.iter().enumerate();
+        lines.extend(options.map(|(i, option)| choice(option, i == self.pick, width)));
         lines
     }
 }

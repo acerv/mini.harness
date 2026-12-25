@@ -5,6 +5,7 @@
 
 use std::collections::HashSet;
 use std::io::{self, Write};
+use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use base64::Engine;
@@ -18,6 +19,7 @@ use ratatui::layout::{Constraint, Layout, Margin, Position, Rect};
 use ratatui::style::Color;
 
 use crate::ask::Ask;
+use crate::complete::Completion;
 use crate::footer::{self, Activity, Footer, SPINNER};
 use crate::history::History;
 use crate::input::Input;
@@ -106,6 +108,7 @@ pub struct App {
     ask: Option<Ask>,
     /// Whether the next prompts are planned only.
     plan: bool,
+    completion: Completion,
     /// Messages sent while the agent works, until they join.
     queued: Vec<String>,
     /// When the prompt that runs started.
@@ -149,6 +152,7 @@ impl App {
             history,
             ask: None,
             plan: false,
+            completion: Completion::default(),
             queued: Vec::new(),
             busy: None,
             scroll: 0,
@@ -232,6 +236,8 @@ impl App {
     /// A prompt for `text` starts.
     pub fn start_prompt(&mut self, text: &str) {
         self.conversation.start(text);
+        // Its commands may change them.
+        self.completion.forget_files();
         self.busy = Some(Instant::now());
         self.follow = true;
     }
@@ -244,6 +250,11 @@ impl App {
             self.conversation.notice(&format!("error: {error}"));
         }
         self.busy = None;
+    }
+
+    /// Complete the files of `root` after `@` in the prompt.
+    pub fn complete_files_in(&mut self, root: PathBuf) {
+        self.completion = Completion::new(root);
     }
 
     /// The agent asks `text`, suggesting the answers `options`.
@@ -327,6 +338,7 @@ impl App {
         let footer = Footer {
             input: &self.input,
             ask: self.ask.as_ref(),
+            completion: &self.completion,
             plan: self.plan,
             activity: self.activity(),
             queued: &self.queued,
@@ -490,6 +502,12 @@ impl App {
     }
 
     pub fn handle(&mut self, event: Event) -> Action {
+        let action = self.event(event);
+        self.completion.update(self.input.text());
+        action
+    }
+
+    fn event(&mut self, event: Event) -> Action {
         match event {
             Event::Key(key) if key.kind == KeyEventKind::Press => self.key(key),
             Event::Mouse(mouse) => {
@@ -510,6 +528,9 @@ impl App {
     }
 
     fn key(&mut self, key: KeyEvent) -> Action {
+        if self.focus == Focus::Prompt && self.ask.is_none() && self.completion_key(key) {
+            return Action::None;
+        }
         let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
         let page = usize::from(self.left.height.saturating_sub(2)).max(1);
         match key.code {
@@ -535,6 +556,31 @@ impl App {
             },
         }
         Action::None
+    }
+
+    /// Pick with `key` in the completion list, if open. Returns whether
+    /// it did.
+    fn completion_key(&mut self, key: KeyEvent) -> bool {
+        if !self.completion.is_open() {
+            return false;
+        }
+        let ctrl = key.modifiers == KeyModifiers::CONTROL;
+        let plain = key.modifiers.is_empty();
+        match key.code {
+            KeyCode::Esc if plain => self.completion.dismiss(),
+            KeyCode::Up if plain => self.completion.move_up(),
+            KeyCode::Char('p') if ctrl => self.completion.move_up(),
+            KeyCode::Down if plain => self.completion.move_down(),
+            KeyCode::Char('n') if ctrl => self.completion.move_down(),
+            KeyCode::Tab | KeyCode::Enter if plain => {
+                let Some(item) = self.completion.selected() else {
+                    return false;
+                };
+                self.input.set_text(&item.insert);
+            }
+            _ => return false,
+        }
+        true
     }
 
     /// Edit the prompt with `key`, or send it on Enter.

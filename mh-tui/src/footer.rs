@@ -16,6 +16,7 @@ use ratatui::text::{Line, Span, Text};
 use unicode_width::UnicodeWidthStr;
 
 use crate::ask::Ask;
+use crate::complete::Completion;
 use crate::input::Input;
 use crate::text::truncate;
 use crate::theme;
@@ -23,6 +24,9 @@ use crate::theme;
 pub const SPINNER: [&str; 10] = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
 
 const PROMPT: &str = "❯ ";
+
+/// What marks the choice picked in a list.
+const PICK_MARK: &str = "❯ ";
 const HINT: &str = "Type a message…";
 const BUSY_HINT: &str = "Type a message to send while the agent works…";
 
@@ -64,6 +68,8 @@ pub struct Footer<'a> {
     pub input: &'a Input,
     /// The question waiting for an answer, which takes the prompt.
     pub ask: Option<&'a Ask>,
+    /// What completes the prompt.
+    pub completion: &'a Completion,
     pub activity: Option<Activity>,
     /// Messages sent while the agent works, waiting for it.
     pub queued: &'a [String],
@@ -87,7 +93,18 @@ impl Footer<'_> {
     /// activity.
     pub fn height(&self, width: u16) -> u16 {
         let activity = if self.activity.is_some() { 3 } else { 0 };
-        FIXED_ROWS + activity + (self.panel(width).len() + self.editor_rows(width)) as u16
+        let rows = self.panel(width).len() + self.editor_rows(width) + self.completion_rows();
+        FIXED_ROWS + activity + rows as u16
+    }
+
+    /// Rows of the completion list, which shows under the prompt but for
+    /// an answer.
+    fn completion_rows(&self) -> usize {
+        if self.ask.is_some() {
+            0
+        } else {
+            self.completion.rows()
+        }
     }
 
     fn editor_rows(&self, width: u16) -> usize {
@@ -141,12 +158,13 @@ impl Footer<'_> {
         use Constraint::Length;
         let activity_rows = if self.activity.is_some() { 3 } else { 0 };
         let panel = self.panel(area.width);
-        let [activity, above, top, editor, bottom, status] = Layout::vertical([
+        let [activity, above, top, editor, bottom, below, status] = Layout::vertical([
             Length(activity_rows),
             Length(panel.len() as u16),
             Length(1),
             Length(self.editor_rows(area.width) as u16),
             Length(1),
+            Length(self.completion_rows() as u16),
             Length(1),
         ])
         .areas(area);
@@ -165,6 +183,9 @@ impl Footer<'_> {
         };
         let width = usize::from(area.width);
         frame.render_widget(Text::from(panel), above);
+        if below.height > 0 {
+            frame.render_widget(Text::from(self.completion.lines(width)), below);
+        }
         let rule = Line::styled("─".repeat(width), border);
         frame.render_widget(rule.clone(), bottom);
         match self.mode() {
@@ -273,6 +294,20 @@ impl Footer<'_> {
             left.push(Span::styled(text, theme::MUTED));
         }
         Line::from(left)
+    }
+}
+
+/// `label` as a choice of a list in `width` columns, marked when picked.
+pub fn choice(label: &str, picked: bool, width: usize) -> Line<'static> {
+    let label = truncate(label, width.saturating_sub(PICK_MARK.width())).into_owned();
+    if picked {
+        Line::from(vec![
+            Span::styled(PICK_MARK, theme::PROMPT),
+            Span::styled(label, theme::ACCENT),
+        ])
+    } else {
+        let indent = " ".repeat(PICK_MARK.width());
+        Line::from(vec![Span::raw(indent), Span::styled(label, theme::MUTED)])
     }
 }
 
