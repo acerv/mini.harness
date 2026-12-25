@@ -86,9 +86,12 @@ fn failed(v: &Value) -> bool {
 }
 
 /// The text a tool result carries: its error, output or content, its
-/// entries or paths one per line, or else the whole result as indented
-/// JSON.
+/// entries or paths one per line, the process of a command started in the
+/// background, or else the whole result as indented JSON.
 fn output_text(v: &Value) -> Option<String> {
+    if let Some(pid) = v["pid"].as_u64() {
+        return Some(format!("running in the background, process group {pid}"));
+    }
     if let Some(text) = ["error", "output", "content", "answer"]
         .iter()
         .find_map(|k| v[k].as_str())

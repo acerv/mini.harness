@@ -154,6 +154,9 @@ you.
 - `bash` returns cleaned output with a timeout and line limits. Its
   commands get a filtered environment, without your API keys: see
   [Environment of commands](configuration.md#environment-of-commands).
+  In the terminal UI it may start a command in the background, such as a
+  dev server: it keeps running across prompts, writes its output to a
+  file, and stops when `mh` exits.
 - `grep` shows matching lines with optional context, or only the paths of
   the matching files.
 - `todo` keeps the plan of a multi-step task.
@@ -299,6 +302,4 @@ These come with the terminal UI; `mh-core` already has what they need:
 
 - A session picker for `--resume` without an ID.
 - Slash commands and `/undo`.
-- Background commands of `bash`, such as a dev server kept running across
-  prompts. `mh` exits after one prompt, which would stop them.
 - Model discovery across the configured providers, for a model picker.

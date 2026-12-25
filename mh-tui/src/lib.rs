@@ -91,6 +91,7 @@ pub async fn run(setup: Setup, signals: Signals) -> Result<ExitCode, Error> {
             Action::Answer(_) | Action::Cancel | Action::None => false,
         };
         if quit {
+            // The commands left in the background stop with the agent.
             return Ok(ExitCode::SUCCESS);
         }
     }

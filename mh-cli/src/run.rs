@@ -270,7 +270,7 @@ async fn run(
 ) -> Result<ExitCode, Error> {
     let cwd = std::env::current_dir()?;
     if interactive(&args) {
-        return tui(setup(&args, &config, &cwd)?, signals).await;
+        return tui(setup(&args, &config, &cwd, true)?, signals).await;
     }
     let schema = args.output_schema.as_deref().map(read_schema).transpose()?;
     // Standard input may never end: a signal stops the wait.
@@ -284,7 +284,7 @@ async fn run(
         commands,
         warnings,
         ..
-    } = setup(&args, &config, &cwd)?;
+    } = setup(&args, &config, &cwd, false)?;
     for warning in &warnings {
         eprintln!("warning: {}", printable(warning));
     }
@@ -317,8 +317,10 @@ fn interactive(args: &Args) -> bool {
     args.prompt.is_empty() && io::stdin().is_terminal() && io::stdout().is_terminal()
 }
 
-/// The agent `args` and `config` ask for in `cwd`, on its session.
-fn setup(args: &Args, config: &Config, cwd: &Path) -> Result<Setup, Error> {
+/// The agent `args` and `config` ask for in `cwd`, on its session. When
+/// `interactive`, `mh` outlives a prompt, so its commands may go on in the
+/// background.
+fn setup(args: &Args, config: &Config, cwd: &Path, interactive: bool) -> Result<Setup, Error> {
     let mut auth = match config::auth_path() {
         Some(path) => AuthConfig::load(&path)?,
         None => AuthConfig::default(),
@@ -346,13 +348,16 @@ fn setup(args: &Args, config: &Config, cwd: &Path) -> Result<Setup, Error> {
         session,
     } = open_session(args, cwd, &config.generic)?;
 
-    let agent = Agent::with_client(client, &model)
+    let mut agent = Agent::with_client(client, &model)
         .with_oauth(oauth)
         .with_thinking(thinking)
         .with_system(system)
         .with_history(history)
-        .with_tool_context(tool_context(&config.generic.pass_env))
+        .with_tool_context(tool_context(&config.generic.pass_env, interactive))
         .with_skills(skills.skills);
+    if interactive {
+        agent = agent.with_background_commands();
+    }
     let mut warnings = skills.warnings;
     warnings.extend(commands.warnings);
     Ok(Setup {
@@ -506,10 +511,12 @@ fn open_loaded_session(
 }
 
 /// How the tools run: commands get only the environment variables
-/// [`command_env`] keeps, plus `pass_env`, and the files holding their
-/// whole output go with this process.
-fn tool_context(pass_env: &[String]) -> ToolContext {
+/// [`command_env`] keeps, plus `pass_env`, go on in the background when
+/// `background`, and the files holding their whole output go with this
+/// process.
+fn tool_context(pass_env: &[String], background: bool) -> ToolContext {
     let mut tools = ToolContext::default();
+    tools.bash.background = background;
     tools.bash.env = Some(command_env(std::env::vars_os(), pass_env));
     tools.bash.output_files = Some(OutputFiles::default());
     tools

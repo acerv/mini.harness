@@ -44,6 +44,18 @@ fn a_command_that_fails_tells_how() {
 }
 
 #[test]
+fn a_command_in_the_background_tells_its_process() {
+    let content = json!({ "pid": 42, "output_file": "/tmp/job.log" });
+    let (status, lines) = result(&content.to_string(), None);
+    assert_eq!(status, Status::Done);
+    let shown = [
+        "running in the background, process group 42",
+        "full output: /tmp/job.log",
+    ];
+    assert_eq!(lines, text(&shown));
+}
+
+#[test]
 fn lists_show_one_entry_a_line() {
     let content = json!({ "entries": ["a/", "b.rs"] });
     let (status, lines) = result(&content.to_string(), None);
