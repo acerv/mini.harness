@@ -78,8 +78,6 @@ non-dumpable. Files are another matter: a command can read
 - [Features](docs/features.md): chat, running a prompt, agent, sessions,
   tools, permissions, skills and commands
 - [Architecture](docs/architecture.md): crates and design choices
-- [Plan](docs/plan.md): goals, what was dropped from harness, and what is
-  left
 
 ## License
 
