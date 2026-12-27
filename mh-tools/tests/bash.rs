@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Andrea Cervesato <andrea.cervesato@linux.dev>
 
+mod common;
+
 use std::path::Path;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use common::{eventually, group_alive};
 use mh_tools::{
     BashContext, BashTool, DEFAULT_BASH_TIMEOUT, MAX_BASH_LINES, MAX_BASH_LOG_BYTES,
     MAX_BASH_OUTPUT, OutputFiles,
@@ -416,18 +419,6 @@ fn job(command: &str) -> BashTool {
     }
 }
 
-/// Wait up to 5 seconds for `done`.
-async fn eventually(mut done: impl FnMut() -> bool) -> bool {
-    let start = Instant::now();
-    while !done() {
-        if start.elapsed() > Duration::from_secs(5) {
-            return false;
-        }
-        tokio::time::sleep(Duration::from_millis(10)).await;
-    }
-    true
-}
-
 /// A context that allows background commands.
 fn jobs_ctx() -> BashContext {
     BashContext {
@@ -445,15 +436,6 @@ async fn background_commands_are_refused_unless_allowed() {
         .unwrap_err();
     assert!(err.message.contains("not enabled"), "{err}");
     assert!(ctx.jobs.pids().is_empty());
-}
-
-fn group_alive(pid: u32) -> bool {
-    std::process::Command::new("kill")
-        .args(["-0", "--", &format!("-{pid}")])
-        .stderr(std::process::Stdio::null())
-        .status()
-        .unwrap()
-        .success()
 }
 
 #[tokio::test]

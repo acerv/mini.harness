@@ -22,10 +22,12 @@ mod find;
 mod grep;
 mod ls;
 mod path;
+mod protocol;
 mod read;
 mod seen;
 mod todo;
 mod walk;
+mod worker;
 mod write;
 
 use std::sync::{Mutex, MutexGuard, PoisonError};
@@ -48,6 +50,7 @@ pub use grep::{
     DEFAULT_GREP_LIMIT, GREP_TOOL, GrepOutput, GrepTool, MAX_GREP_BYTES, MAX_GREP_LINE_CHARS,
 };
 pub use ls::{DEFAULT_LS_LIMIT, LS_TOOL, LsOutput, LsTool, MAX_LS_BYTES};
+pub use protocol::{MAX_FRAME_BYTES, Request, Response};
 pub use read::{
     DEFAULT_READ_LIMIT, Image, MAX_IMAGE_BYTES, MAX_READ_BYTES, READ_TOOL, ReadOutput, ReadTool,
 };
@@ -55,6 +58,7 @@ pub use seen::{MAX_SEEN_FILES, SeenFiles};
 pub use todo::{
     MAX_TODO_ITEM_BYTES, MAX_TODO_ITEMS, TODO_TOOL, Todo, TodoOutput, TodoStatus, TodoTool,
 };
+pub use worker::run_worker;
 pub use write::{WRITE_TOOL, WriteOutput, WriteTool};
 
 /// Lock `mutex` even after a thread panicked holding it: what the mutexes
