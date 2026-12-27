@@ -141,11 +141,8 @@ impl Tool {
 /// A piece of a turn.
 #[derive(Debug, Clone)]
 pub enum Step {
-    /// What the model thought, and for how long, once it is done.
-    Thought {
-        text: String,
-        elapsed: Option<Duration>,
-    },
+    /// What the model thinks, gone once it is done.
+    Thought(String),
     /// Text of the model.
     Text(String),
     Tool(Tool),
@@ -257,8 +254,6 @@ pub struct Conversation {
     /// The plan of the last `todo` call that went through.
     pub plan: Vec<Todo>,
     pub fork: Option<Fork>,
-    /// When the model started thinking, while it does.
-    thinking: Option<Instant>,
     /// Whether the last text step is still being written.
     writing: bool,
     /// Whether the model is writing a summary of the conversation, which
@@ -303,18 +298,21 @@ impl Conversation {
     }
 
     fn end_thought(&mut self) {
-        let Some(started) = self.thinking.take() else {
-            return;
-        };
-        let thought = self.turns.last_mut().and_then(|t| {
-            t.steps
-                .iter_mut()
-                .rev()
-                .find(|s| matches!(s, Step::Thought { elapsed: None, .. }))
-        });
-        if let Some(Step::Thought { elapsed, .. }) = thought {
-            *elapsed = Some(started.elapsed());
+        if let Some(thought) = self.thought() {
+            self.steps().remove(thought.step);
         }
+    }
+
+    /// The thought of the model, while it thinks.
+    pub fn thought(&self) -> Option<Block> {
+        let turn = self.turns.len().checked_sub(1)?;
+        let mut steps = self.turns[turn].steps.iter();
+        let step = steps.rposition(|s| matches!(s, Step::Thought(_)))?;
+        Some(Block {
+            turn,
+            step,
+            sub: None,
+        })
     }
 
     /// Show `update`.
@@ -324,17 +322,13 @@ impl Conversation {
                 if self.compacting => {}
             Update::ReasoningDelta(text) => {
                 let text = printable(&text).into_owned();
-                if self.thinking.is_some()
-                    && let Some(Step::Thought { text: all, .. }) = self.steps().last_mut()
+                if let Some(thought) = self.thought()
+                    && let Step::Thought(all) = &mut self.steps()[thought.step]
                 {
                     all.push_str(&text);
                 } else {
                     self.writing = false;
-                    self.thinking = Some(Instant::now());
-                    self.steps().push(Step::Thought {
-                        text,
-                        elapsed: None,
-                    });
+                    self.steps().push(Step::Thought(text));
                 }
             }
             Update::TextDelta(text) => {
@@ -545,13 +539,13 @@ impl Conversation {
 }
 
 /// Every block of `turns`, in order: the calls and groups of calls, and
-/// the thoughts.
+/// the thought under way.
 pub fn blocks(turns: &[Turn]) -> impl Iterator<Item = Block> + '_ {
     turns.iter().enumerate().flat_map(|(turn, t)| {
         t.steps.iter().enumerate().flat_map(move |(step, s)| {
             let block = move |sub| Block { turn, step, sub };
-            let head = matches!(s, Step::Tool(_) | Step::Group(_) | Step::Thought { .. })
-                .then(|| block(None));
+            let head =
+                matches!(s, Step::Tool(_) | Step::Group(_) | Step::Thought(_)).then(|| block(None));
             let subs = match s {
                 Step::Group(tools) => 0..tools.len(),
                 _ => 0..0,

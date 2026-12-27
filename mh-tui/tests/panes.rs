@@ -155,12 +155,11 @@ fn thoughts_expand_to_the_thinking() {
     let mut c = Conversation::default();
     c.start("do it");
     c.apply(Update::ReasoningDelta("let me see".to_owned()));
-    c.apply(Update::Text("done".to_owned()));
     let thought = rows_of(&rows(&c, &HashSet::new()), block(0, None));
-    assert_eq!(thought, ["∴ Thought"]);
+    assert_eq!(thought, ["∴ Thinking…"]);
     let expanded = HashSet::from([block(0, None)]);
     let thought = rows_of(&rows(&c, &expanded), block(0, None));
-    assert_eq!(thought, ["∴ Thought", "    let me see"]);
+    assert_eq!(thought, ["∴ Thinking…", "    let me see"]);
 }
 
 #[test]

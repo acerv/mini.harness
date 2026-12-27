@@ -369,6 +369,32 @@ fn the_keys_pick_and_expand_a_call() {
 }
 
 #[test]
+fn an_expanded_thought_leaves_nothing_expanded() {
+    let check = |end: fn(&mut App)| {
+        let mut screen = Screen::new();
+        screen
+            .app
+            .apply(Update::ReasoningDelta("let me see".to_owned()));
+        screen.draw();
+        screen.click(screen.find("∴ Thinking…"));
+        assert!(screen.screen().contains("let me see"));
+        end(&mut screen.app);
+        screen.draw();
+        assert!(screen.app.expanded().is_empty());
+        assert!(!screen.screen().contains("∴"));
+    };
+    check(|app| {
+        app.apply(Update::ToolCall {
+            id: "7".to_owned(),
+            name: "bash".to_owned(),
+            args: json!({ "command": "make" }),
+        });
+    });
+    check(|app| app.apply(Update::TextDelta("Done.".to_owned())));
+    check(|app| app.end_prompt(None));
+}
+
+#[test]
 fn the_tree_goes_down_to_the_bottom() {
     let screen = Screen::new();
     let tree = screen.app.tree();

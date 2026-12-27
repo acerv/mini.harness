@@ -52,19 +52,35 @@ fn text_pieces_join_and_the_whole_text_wins() {
 }
 
 #[test]
-fn a_thought_ends_when_the_text_starts() {
+fn a_thought_goes_when_it_ends() {
     let mut c = started();
     c.apply(Update::ReasoningDelta("hmm".to_owned()));
     c.apply(Update::ReasoningDelta(" yes".to_owned()));
-    assert!(matches!(&steps(&c)[0], Step::Thought { text, elapsed: None } if text == "hmm yes"));
+    assert!(matches!(steps(&c), [Step::Thought(t)] if t == "hmm yes"));
+    // What comes meanwhile does not split it.
+    c.notice("note");
+    c.apply(Update::ReasoningDelta("!".to_owned()));
+    assert!(matches!(steps(&c), [Step::Thought(t), Step::Notice(_)] if t == "hmm yes!"));
     c.apply(Update::TextDelta("Hi".to_owned()));
-    assert!(matches!(
-        &steps(&c)[0],
-        Step::Thought {
-            elapsed: Some(_),
-            ..
-        }
-    ));
+    assert!(matches!(steps(&c), [Step::Notice(_), Step::Text(_)]));
+
+    // A stop ends it too.
+    let mut c = started();
+    c.apply(Update::ReasoningDelta("hmm".to_owned()));
+    c.interrupt();
+    assert!(steps(&c).is_empty());
+}
+
+#[test]
+fn reads_group_when_thoughts_were_between_them() {
+    let mut c = started();
+    for id in ["a", "b"] {
+        c.apply(Update::ReasoningDelta("hmm".to_owned()));
+        c.apply(Update::TurnEnd(None));
+        c.apply(call(id, "read", json!({})));
+        c.apply(result(id, json!({})));
+    }
+    assert!(matches!(steps(&c), [Step::Group(reads)] if reads.len() == 2));
 }
 
 #[test]

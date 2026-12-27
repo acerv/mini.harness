@@ -26,7 +26,7 @@ use crate::history::History;
 use crate::input::Input;
 use crate::logo::{self, Info};
 use crate::markdown;
-use crate::model::{Block, Conversation, Node, Status, Step, blocks};
+use crate::model::{Block, Conversation, Node, Status, blocks};
 use crate::picker::{Outcome, Picker};
 use crate::search::Search;
 use crate::slash::{self, SlashCommand};
@@ -357,7 +357,7 @@ impl App {
     /// The work that ran ended with `outcome`: done, failed with an
     /// error, or `None` when stopped.
     pub fn end_prompt(&mut self, outcome: Option<Result<(), String>>) {
-        self.conversation.interrupt();
+        self.change(Conversation::interrupt);
         self.ask = None;
         match outcome {
             Some(Ok(())) => {
@@ -530,7 +530,20 @@ impl App {
             }
             _ => {}
         }
-        self.conversation.apply(update);
+        self.change(|conversation| conversation.apply(update));
+    }
+
+    /// Change the conversation with `change`. When a thought goes, what
+    /// takes its place is neither expanded nor picked.
+    fn change(&mut self, change: impl FnOnce(&mut Conversation)) {
+        let thought = self.conversation.thought();
+        change(&mut self.conversation);
+        if let Some(thought) = thought
+            && self.conversation.thought() != Some(thought)
+        {
+            self.expanded.remove(&thought);
+            self.pick.take_if(|pick| *pick == thought);
+        }
     }
 
     /// The frame of the spinner, from the time the UI started.
@@ -543,15 +556,16 @@ impl App {
     fn activity(&self) -> Option<Activity> {
         let started = self.busy?;
         let steps = self.conversation.turns.last().map(|t| t.steps.as_slice());
-        let last = steps.and_then(<[Step]>::last);
         let running = steps
             .unwrap_or_default()
             .iter()
             .any(|s| s.status() == Status::Running);
-        let label = match last {
-            Some(Step::Thought { elapsed: None, .. }) => "Thinking",
-            _ if running => "Running",
-            _ => "Working",
+        let label = if self.conversation.thought().is_some() {
+            "Thinking"
+        } else if running {
+            "Running"
+        } else {
+            "Working"
         };
         Some(Activity {
             label,

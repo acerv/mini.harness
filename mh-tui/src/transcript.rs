@@ -163,7 +163,7 @@ impl Rows<'_> {
     fn step(&mut self, block: Block, step: &Step) {
         let start = self.rows.len();
         match step {
-            Step::Thought { text, elapsed } => self.thought(text, *elapsed, block),
+            Step::Thought(text) => self.thought(text, block),
             Step::Text(text) => {
                 let lines = self
                     .markdown
@@ -201,15 +201,10 @@ impl Rows<'_> {
         self.push(Line::default(), None);
     }
 
-    /// `∴ Thought for 3s`, with the thinking under it once expanded.
-    fn thought(&mut self, text: &str, elapsed: Option<Duration>, block: Block) {
-        let header = match elapsed.map(format_elapsed) {
-            None => "∴ Thinking…".to_owned(),
-            Some(secs) if secs.is_empty() => "∴ Thought".to_owned(),
-            Some(secs) => format!("∴ Thought for {secs}"),
-        };
+    /// `∴ Thinking…`, with the thinking under it once expanded.
+    fn thought(&mut self, text: &str, block: Block) {
         let block = (!text.trim().is_empty()).then_some(block);
-        self.push(Line::styled(header, theme::THOUGHT), block);
+        self.push(Line::styled("∴ Thinking…", theme::THOUGHT), block);
         if let Some(block) = block.filter(|b| self.expanded.contains(b)) {
             for line in text.trim().split('\n') {
                 let prefix = vec![Span::raw(INDENT)];
