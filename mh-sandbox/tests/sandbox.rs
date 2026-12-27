@@ -45,7 +45,8 @@ impl Fixture {
 
     fn within(folder: &Path) -> Self {
         home();
-        let root = TempDir::new_in(folder).unwrap();
+        // Without symlinks, as the paths of the sandbox.
+        let root = TempDir::new_in(folder.canonicalize().unwrap()).unwrap();
         let fixture = Self { root };
         for folder in [fixture.project(), fixture.outside()] {
             fs::create_dir(&folder).unwrap();
