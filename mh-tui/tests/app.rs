@@ -186,10 +186,7 @@ impl Screen {
 
     /// Scroll the transcript to its top.
     fn top(&mut self) {
-        self.key(KeyCode::Tab, KeyModifiers::NONE);
-        self.key(KeyCode::Home, KeyModifiers::NONE);
-        self.key(KeyCode::Tab, KeyModifiers::NONE);
-        self.key(KeyCode::Tab, KeyModifiers::NONE);
+        self.key(KeyCode::Home, KeyModifiers::CONTROL);
     }
 
     /// Where the transcript shows the first row whose text has `text`.
@@ -208,6 +205,26 @@ fn it_starts_at_the_end() {
     let screen = Screen::new();
     let height = usize::from(screen.app.left().height);
     assert_eq!(screen.app.scroll() + height, screen.app.rows().len());
+}
+
+#[test]
+fn ctrl_home_and_ctrl_end_go_to_the_top_and_the_bottom() {
+    let mut screen = Screen::new();
+    let bottom = screen.app.scroll();
+    assert!(bottom > 0);
+    let check = |screen: &mut Screen, modifiers| {
+        screen.key(KeyCode::Home, modifiers);
+        assert_eq!(screen.app.scroll(), 0);
+        screen.key(KeyCode::End, modifiers);
+        assert_eq!(screen.app.scroll(), bottom);
+    };
+    check(&mut screen, KeyModifiers::CONTROL);
+    // The conversation needs no Ctrl.
+    screen.key(KeyCode::Tab, KeyModifiers::NONE);
+    check(&mut screen, KeyModifiers::NONE);
+    // While searching.
+    screen.ctrl('f');
+    check(&mut screen, KeyModifiers::CONTROL);
 }
 
 #[test]

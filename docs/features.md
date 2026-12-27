@@ -68,7 +68,8 @@ screen. `--continue`, `--resume ID` and `--fork` open it on a session;
 - Tab moves between the prompt, the conversation and the tree. In the
   conversation, the arrows pick a call and Enter shows it whole; in the
   tree, Enter goes to the node picked and Space folds its turn. PageUp
-  and PageDown scroll.
+  and PageDown scroll the conversation, Ctrl-Home and Ctrl-End go to its
+  top and its bottom.
 - Ctrl-F searches what the conversation shows, ignoring case: Ctrl-O
   first to search the cropped results whole. Up or Enter goes to the
   match above, Down to the one below, and Esc closes the search.

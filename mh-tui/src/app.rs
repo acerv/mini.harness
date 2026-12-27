@@ -940,6 +940,12 @@ impl App {
             }
             KeyCode::PageUp => self.scroll_up(page),
             KeyCode::PageDown => self.scroll_down(page),
+            KeyCode::Home if ctrl || self.focus == Focus::Transcript => {
+                self.scroll_up(self.scroll);
+            }
+            KeyCode::End if ctrl || self.focus == Focus::Transcript => {
+                self.scroll_down(self.max_scroll());
+            }
             code => match self.focus {
                 Focus::Prompt => return self.prompt_key(key),
                 Focus::Transcript => self.transcript_key(code),
@@ -950,8 +956,8 @@ impl App {
     }
 
     /// Search with `key`, while searching. Esc closes the search, and so
-    /// does Ctrl-C unless it stops the prompt; Ctrl-O and the pages go
-    /// through.
+    /// does Ctrl-C unless it stops the prompt; Ctrl-O and the keys that
+    /// scroll go through.
     fn search_key(&mut self, key: KeyEvent) -> Option<Action> {
         let search = self.search.as_mut()?;
         let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
@@ -959,6 +965,7 @@ impl App {
             KeyCode::Char('c') if ctrl && self.busy.is_some() => return None,
             KeyCode::Char('o') if ctrl => return None,
             KeyCode::PageUp | KeyCode::PageDown => return None,
+            KeyCode::Home | KeyCode::End if ctrl => return None,
             KeyCode::Esc => self.search = None,
             KeyCode::Char('c') if ctrl => self.search = None,
             _ => search.key(key),
@@ -1063,11 +1070,6 @@ impl App {
                     self.toggle(block);
                 }
             }
-            KeyCode::Home => {
-                self.scroll = 0;
-                self.follow = false;
-            }
-            KeyCode::End => self.follow = true,
             _ => {}
         }
     }
