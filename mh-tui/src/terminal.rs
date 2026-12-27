@@ -10,6 +10,7 @@ use std::thread;
 use std::time::Duration;
 
 use ratatui::DefaultTerminal;
+use ratatui::crossterm::cursor;
 use ratatui::crossterm::event::{
     self, DisableBracketedPaste, DisableMouseCapture, EnableBracketedPaste, EnableMouseCapture,
     Event,
@@ -80,6 +81,9 @@ impl Drop for Screen {
             DisableMouseCapture,
             Print(POP_TITLE)
         );
+        // The mouse moves on their way would go to the shell: the answer
+        // of the terminal comes after them, and waiting for it reads them.
+        let _ = cursor::position();
         ratatui::restore();
     }
 }

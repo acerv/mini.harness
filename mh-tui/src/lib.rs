@@ -160,8 +160,9 @@ pub async fn run(setup: Setup, signals: Signals) -> Result<ExitCode, Error> {
 
 /// The terminal, what it shows and what the user does there.
 struct Ui {
-    screen: Screen,
+    /// Dropped before the screen, which reads the last ones itself.
     events: Events,
+    screen: Screen,
     /// The questions of the agent.
     questions: mpsc::UnboundedReceiver<Question>,
     app: App,

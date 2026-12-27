@@ -24,5 +24,5 @@ tui-markdown.workspace = true
 unicode-width.workspace = true
 
 [dev-dependencies]
-rustix = { workspace = true, features = ["process"] }
+rustix = { workspace = true, features = ["process", "pty", "termios"] }
 tempfile.workspace = true
