@@ -15,7 +15,9 @@
 
 - mini.harness restarts `~/Projects/harness` without the sandbox; the
   binary is `mh` and its files live in `~/.mh`
-- port code from harness instead of rewriting it, dropping the sandbox
+- port code from harness instead of rewriting it, dropping the sandbox:
+  ours is `mh-sandbox`, a library that depends on no other crate of the
+  workspace
 - keep `README.md` and `docs/` in step with the code: options, config
   keys and behavior
 - commit with a Signed-off-by (`git commit -s`)

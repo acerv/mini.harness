@@ -1,13 +1,14 @@
 # Architecture
 
-The repository is a Cargo workspace with four crates:
+The repository is a Cargo workspace with five crates:
 
-| Crate      | Responsibility                                                                                                 |
-| ---------- | -------------------------------------------------------------------------------------------------------------- |
-| `mh-tools` | The tools: `read`, `write`, `edit`, `ls`, `find`, `grep`, `bash`, `todo`, and their dispatch                   |
-| `mh-core`  | Agent loop, retry, auth, OAuth, models, prompt, sessions, compaction, permissions, skills, commands, web tools |
-| `mh-cli`   | The front end: options, config, one prompt, session saving                                                     |
-| `mh-tui`   | The `mh` binary and the terminal UI                                                                            |
+| Crate        | Responsibility                                                                                                 |
+| ------------ | -------------------------------------------------------------------------------------------------------------- |
+| `mh-tools`   | The tools: `read`, `write`, `edit`, `ls`, `find`, `grep`, `bash`, `todo`, and their dispatch                   |
+| `mh-core`    | Agent loop, retry, auth, OAuth, models, prompt, sessions, compaction, permissions, skills, commands, web tools |
+| `mh-cli`     | The front end: options, config, one prompt, session saving                                                     |
+| `mh-tui`     | The `mh` binary and the terminal UI                                                                            |
+| `mh-sandbox` | A library confining a process to a project folder; it uses no other crate of ours, and none uses it yet        |
 
 `mh-tools` knows nothing of models: `definitions` describes the tools,
 and `execute` runs a call with a `ToolContext`, which holds the working
@@ -23,6 +24,16 @@ reports progress through a borrowed `Event` callback, and runs tool
 calls in its own process. This keeps the output and the persistence out
 of the core loop: `mh-cli` prints the events and saves them, and
 `mh-tui` draws them.
+
+`mh-sandbox` confines the process that calls `Sandbox::enter`, and all it
+starts, for good. Namespaces make every mount read-only but the project,
+empty the home and `/tmp`, and cut the network; Landlock denies reading
+what was not granted, and signals to other processes. Each covers what
+the other cannot: Landlock alone lets a process change the mode of any
+file of yours, and mounts alone let it read them. In the project,
+`.git/hooks` and `.git/config` stay read-only, as git runs commands from
+them. Worktrees and submodules, whose repository is elsewhere, are
+refused.
 
 A subagent, started by the `task` tool, is a second agent with an empty
 conversation that shares the `ToolContext` of the first, without `task`,

@@ -1,0 +1,15 @@
+[package]
+name = "mh-sandbox"
+description = "Confine a process to a project folder, with namespaces and Landlock"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[dependencies]
+landlock.workspace = true
+libc.workspace = true
+rustix = { workspace = true, features = ["fs", "mount", "process", "thread"] }
+
+[dev-dependencies]
+tempfile.workspace = true
