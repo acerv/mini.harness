@@ -870,7 +870,7 @@ impl App {
         let page = usize::from(self.left.height.saturating_sub(2)).max(1);
         match key.code {
             KeyCode::Char('c') if ctrl && self.busy.is_some() => return Action::Cancel,
-            KeyCode::Char('c') if ctrl && !self.input.is_empty() => {
+            KeyCode::Char('c') if ctrl => {
                 self.input.clear();
                 self.images.clear();
             }
@@ -880,7 +880,6 @@ impl App {
                 }
                 self.notice("images can be pasted once the prompt ends");
             }
-            KeyCode::Char('c') if ctrl => return Action::Quit,
             KeyCode::Char('d') if ctrl && self.input.is_empty() => return Action::Quit,
             KeyCode::Char('o') if ctrl => self.toggle_all(),
             KeyCode::Char('f') if ctrl && self.ask.is_none() => {

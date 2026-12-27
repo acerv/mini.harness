@@ -489,13 +489,14 @@ fn a_queued_message_leaves_the_queue_when_it_joins() {
 }
 
 #[test]
-fn ctrl_c_clears_the_prompt_then_quits() {
+fn ctrl_c_clears_the_prompt_and_ctrl_d_quits() {
     let mut screen = Screen::new();
     screen.typed("draft");
     assert_eq!(screen.ctrl('d'), Action::None);
     assert_eq!(screen.ctrl('c'), Action::None);
     assert!(screen.screen().contains("❯ Type a message…"));
-    assert_eq!(screen.ctrl('c'), Action::Quit);
+    assert_eq!(screen.ctrl('c'), Action::None);
+    assert_eq!(screen.ctrl('d'), Action::Quit);
 }
 
 #[test]
