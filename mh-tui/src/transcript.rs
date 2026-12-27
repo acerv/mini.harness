@@ -163,7 +163,6 @@ impl Rows<'_> {
     fn step(&mut self, block: Block, step: &Step) {
         let start = self.rows.len();
         match step {
-            Step::Thought(text) => self.thought(text, block),
             Step::Text(text) => {
                 let lines = self
                     .markdown
@@ -199,18 +198,6 @@ impl Rows<'_> {
             });
         }
         self.push(Line::default(), None);
-    }
-
-    /// `∴ Thinking…`, with the thinking under it once expanded.
-    fn thought(&mut self, text: &str, block: Block) {
-        let block = (!text.trim().is_empty()).then_some(block);
-        self.push(Line::styled("∴ Thinking…", theme::THOUGHT), block);
-        if let Some(block) = block.filter(|b| self.expanded.contains(b)) {
-            for line in text.trim().split('\n') {
-                let prefix = vec![Span::raw(INDENT)];
-                self.wrapped(prefix, line, theme::THOUGHT, Style::new(), Some(block));
-            }
-        }
     }
 
     /// The call of `tool`, the calls of its subagent, and the start of its

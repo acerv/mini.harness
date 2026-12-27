@@ -151,18 +151,6 @@ fn running_calls_show_their_last_lines() {
 }
 
 #[test]
-fn thoughts_expand_to_the_thinking() {
-    let mut c = Conversation::default();
-    c.start("do it");
-    c.apply(Update::ReasoningDelta("let me see".to_owned()));
-    let thought = rows_of(&rows(&c, &HashSet::new()), block(0, None));
-    assert_eq!(thought, ["∴ Thinking…"]);
-    let expanded = HashSet::from([block(0, None)]);
-    let thought = rows_of(&rows(&c, &expanded), block(0, None));
-    assert_eq!(thought, ["∴ Thinking…", "    let me see"]);
-}
-
-#[test]
 fn nodes_start_where_the_tree_goes() {
     let mut c = with_calls(&[("bash", lines(2))]);
     c.apply(Update::Text("hello".to_owned()));

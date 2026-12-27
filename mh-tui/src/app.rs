@@ -357,7 +357,7 @@ impl App {
     /// The work that ran ended with `outcome`: done, failed with an
     /// error, or `None` when stopped.
     pub fn end_prompt(&mut self, outcome: Option<Result<(), String>>) {
-        self.change(Conversation::interrupt);
+        self.conversation.interrupt();
         self.ask = None;
         match outcome {
             Some(Ok(())) => {
@@ -530,20 +530,7 @@ impl App {
             }
             _ => {}
         }
-        self.change(|conversation| conversation.apply(update));
-    }
-
-    /// Change the conversation with `change`. When a thought goes, what
-    /// takes its place is neither expanded nor picked.
-    fn change(&mut self, change: impl FnOnce(&mut Conversation)) {
-        let thought = self.conversation.thought();
-        change(&mut self.conversation);
-        if let Some(thought) = thought
-            && self.conversation.thought() != Some(thought)
-        {
-            self.expanded.remove(&thought);
-            self.pick.take_if(|pick| *pick == thought);
-        }
+        self.conversation.apply(update);
     }
 
     /// The frame of the spinner, from the time the UI started.
@@ -560,7 +547,7 @@ impl App {
             .unwrap_or_default()
             .iter()
             .any(|s| s.status() == Status::Running);
-        let label = if self.conversation.thought().is_some() {
+        let label = if self.conversation.thinking {
             "Thinking"
         } else if running {
             "Running"

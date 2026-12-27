@@ -52,30 +52,38 @@ fn text_pieces_join_and_the_whole_text_wins() {
 }
 
 #[test]
-fn a_thought_goes_when_it_ends() {
+fn the_model_thinks_until_something_else_comes() {
     let mut c = started();
-    c.apply(Update::ReasoningDelta("hmm".to_owned()));
-    c.apply(Update::ReasoningDelta(" yes".to_owned()));
-    assert!(matches!(steps(&c), [Step::Thought(t)] if t == "hmm yes"));
-    // What comes meanwhile does not split it.
-    c.notice("note");
-    c.apply(Update::ReasoningDelta("!".to_owned()));
-    assert!(matches!(steps(&c), [Step::Thought(t), Step::Notice(_)] if t == "hmm yes!"));
-    c.apply(Update::TextDelta("Hi".to_owned()));
-    assert!(matches!(steps(&c), [Step::Notice(_), Step::Text(_)]));
-
-    // A stop ends it too.
-    let mut c = started();
-    c.apply(Update::ReasoningDelta("hmm".to_owned()));
+    for end in [
+        Update::TextDelta("Hi".to_owned()),
+        call("a", "bash", json!({})),
+        Update::TurnEnd(None),
+    ] {
+        c.apply(Update::Reasoning);
+        assert!(c.thinking);
+        c.apply(end);
+        assert!(!c.thinking);
+    }
+    c.apply(Update::Reasoning);
     c.interrupt();
-    assert!(steps(&c).is_empty());
+    assert!(!c.thinking);
+}
+
+#[test]
+fn a_thought_does_not_split_the_text() {
+    let mut c = started();
+    c.apply(Update::TextDelta("Hel".to_owned()));
+    c.apply(Update::Reasoning);
+    c.apply(Update::TextDelta("lo".to_owned()));
+    c.apply(Update::Text("Hello".to_owned()));
+    assert!(matches!(steps(&c), [Step::Text(t)] if t == "Hello"));
 }
 
 #[test]
 fn reads_group_when_thoughts_were_between_them() {
     let mut c = started();
     for id in ["a", "b"] {
-        c.apply(Update::ReasoningDelta("hmm".to_owned()));
+        c.apply(Update::Reasoning);
         c.apply(Update::TurnEnd(None));
         c.apply(call(id, "read", json!({})));
         c.apply(result(id, json!({})));

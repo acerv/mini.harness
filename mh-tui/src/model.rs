@@ -141,8 +141,6 @@ impl Tool {
 /// A piece of a turn.
 #[derive(Debug, Clone)]
 pub enum Step {
-    /// What the model thinks, gone once it is done.
-    Thought(String),
     /// Text of the model.
     Text(String),
     Tool(Tool),
@@ -254,6 +252,8 @@ pub struct Conversation {
     /// The plan of the last `todo` call that went through.
     pub plan: Vec<Todo>,
     pub fork: Option<Fork>,
+    /// Whether the model thinks, before it writes or calls a tool.
+    pub thinking: bool,
     /// Whether the last text step is still being written.
     writing: bool,
     /// Whether the model is writing a summary of the conversation, which
@@ -264,7 +264,6 @@ pub struct Conversation {
 impl Conversation {
     /// Start a turn for `prompt`.
     pub fn start(&mut self, prompt: &str) {
-        self.end_thought();
         self.writing = false;
         self.turns.push(Turn {
             prompt: printable(prompt).into_owned(),
@@ -297,42 +296,13 @@ impl Conversation {
         &mut self.turns[turn].steps
     }
 
-    fn end_thought(&mut self) {
-        if let Some(thought) = self.thought() {
-            self.steps().remove(thought.step);
-        }
-    }
-
-    /// The thought of the model, while it thinks.
-    pub fn thought(&self) -> Option<Block> {
-        let turn = self.turns.len().checked_sub(1)?;
-        let mut steps = self.turns[turn].steps.iter();
-        let step = steps.rposition(|s| matches!(s, Step::Thought(_)))?;
-        Some(Block {
-            turn,
-            step,
-            sub: None,
-        })
-    }
-
     /// Show `update`.
     pub fn apply(&mut self, update: Update) {
+        self.thinking = !self.compacting && matches!(update, Update::Reasoning);
         match update {
-            Update::ReasoningDelta(_) | Update::TextDelta(_) | Update::Text(_)
-                if self.compacting => {}
-            Update::ReasoningDelta(text) => {
-                let text = printable(&text).into_owned();
-                if let Some(thought) = self.thought()
-                    && let Step::Thought(all) = &mut self.steps()[thought.step]
-                {
-                    all.push_str(&text);
-                } else {
-                    self.writing = false;
-                    self.steps().push(Step::Thought(text));
-                }
-            }
+            Update::Reasoning => {}
+            Update::TextDelta(_) | Update::Text(_) if self.compacting => {}
             Update::TextDelta(text) => {
-                self.end_thought();
                 let text = printable(&text).into_owned();
                 if self.writing
                     && let Some(Step::Text(all)) = self.steps().last_mut()
@@ -344,7 +314,6 @@ impl Conversation {
                 }
             }
             Update::Text(text) => {
-                self.end_thought();
                 let text = printable(&text).into_owned();
                 if self.writing
                     && let Some(Step::Text(all)) = self.steps().last_mut()
@@ -356,7 +325,6 @@ impl Conversation {
                 self.writing = false;
             }
             Update::TurnEnd(_) => {
-                self.end_thought();
                 self.writing = false;
                 self.compacting = false;
             }
@@ -370,11 +338,9 @@ impl Conversation {
                 if std::mem::take(&mut self.writing) {
                     self.steps().pop();
                 }
-                self.end_thought();
                 self.notice(&retry_notice(attempt, delay, &reason));
             }
             Update::ToolCall { id, name, args } => {
-                self.end_thought();
                 self.writing = false;
                 let tool = Tool::new(id, name, &args);
                 let steps = self.steps();
@@ -462,7 +428,7 @@ impl Conversation {
 
     /// Mark what was under way as stopped.
     pub fn interrupt(&mut self) {
-        self.end_thought();
+        self.thinking = false;
         self.writing = false;
         self.compacting = false;
         for tool in self.running() {
@@ -538,14 +504,12 @@ impl Conversation {
     }
 }
 
-/// Every block of `turns`, in order: the calls and groups of calls, and
-/// the thought under way.
+/// Every block of `turns`, in order: the calls and groups of calls.
 pub fn blocks(turns: &[Turn]) -> impl Iterator<Item = Block> + '_ {
     turns.iter().enumerate().flat_map(|(turn, t)| {
         t.steps.iter().enumerate().flat_map(move |(step, s)| {
             let block = move |sub| Block { turn, step, sub };
-            let head =
-                matches!(s, Step::Tool(_) | Step::Group(_) | Step::Thought(_)).then(|| block(None));
+            let head = matches!(s, Step::Tool(_) | Step::Group(_)).then(|| block(None));
             let subs = match s {
                 Step::Group(tools) => 0..tools.len(),
                 _ => 0..0,

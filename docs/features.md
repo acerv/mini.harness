@@ -8,12 +8,11 @@ screen. `--continue`, `--resume ID` and `--fork` open it on a session;
 
 ### Screen
 
-- On the left, the conversation: the text of the model in Markdown, its
-  thinking while it lasts and its tool calls, with their results cropped
-  to 15 lines. Consecutive reads and searches show as one group, and a
-  `task` shows the last 5 calls of its subagent. A click on a cropped
-  result, a group or the thinking shows it whole; Ctrl-O shows or crops
-  them all.
+- On the left, the conversation: the text of the model in Markdown and
+  its tool calls, with their results cropped to 15 lines. Consecutive
+  reads and searches show as one group, and a `task` shows the last 5
+  calls of its subagent. A click on a cropped result or a group shows it
+  whole; Ctrl-O shows or crops them all.
 - At start, the logo tells the version, the provider of the model and
   where its credentials come from, the `AGENTS.md` files, custom commands
   and skills in use, and whether the session is new or continued.
