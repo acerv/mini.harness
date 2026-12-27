@@ -5,7 +5,6 @@
 
 use std::fs::File;
 use std::io::{self, Seek, Write};
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, Weak};
 
 use rustix::process::{Pid, Signal, kill_process_group};
@@ -26,8 +25,6 @@ pub struct Jobs(Arc<JobList>);
 #[derive(Debug, Default)]
 struct JobList {
     pids: Mutex<Vec<u32>>,
-    /// Whether a command ended by itself since [`Jobs::stop_unless`].
-    ended: AtomicBool,
 }
 
 impl Drop for JobList {
@@ -45,30 +42,11 @@ impl Jobs {
         lock(&self.0.pids).clone()
     }
 
-    /// Kill every command still running.
-    pub fn stop(&self) {
-        lock(&self.0.pids)
-            .drain(..)
-            .for_each(|pid| kill_group(Some(pid)));
-    }
-
     /// Follow a command just started: its cleaned output goes to `file`
     /// until it ends.
     pub(super) fn watch(&self, pid: u32, child: Child, pipe: Receiver, file: File) {
         lock(&self.0.pids).push(pid);
         tokio::spawn(log_job(child, pipe, file, Arc::downgrade(&self.0)));
-    }
-
-    /// Kill every command still running unless `keep`, and return whether
-    /// any was, or ended by itself since the last call.
-    pub fn stop_unless(&self, keep: bool) -> bool {
-        // A command gone from the list has already marked it ended.
-        let running = !self.pids().is_empty();
-        let running = self.0.ended.swap(false, Ordering::AcqRel) || running;
-        if !keep {
-            self.stop();
-        }
-        running
     }
 }
 
@@ -93,10 +71,8 @@ async fn log_job(mut child: Child, mut pipe: Receiver, mut file: File, jobs: Wea
     let _ = tokio::join!(log, child.wait());
     if let Some(jobs) = jobs.upgrade() {
         let mut pids = lock(&jobs.pids);
-        // Not there when killed.
         if let Some(i) = pids.iter().position(|&p| Some(p) == pid) {
             pids.swap_remove(i);
-            jobs.ended.store(true, Ordering::Release);
         }
     }
 }

@@ -23,8 +23,8 @@ use crate::oauth::OAuthLogins;
 use crate::retry::{RetryPolicy, is_too_large};
 use crate::session::TokenUsage;
 use crate::tools::{
-    self, AskTool, Asker, BashTool, FetchTool, HostTools, Image, ReadOutput, SearchTool, Searcher,
-    SkillTool, TaskOutput, TaskTool, ToolContext, ToolDetails, WebClient, error_response,
+    self, AskTool, Asker, BashTool, Executor, FetchTool, HostTools, Image, ReadOutput, SearchTool,
+    Searcher, SkillTool, TaskOutput, TaskTool, ToolContext, ToolDetails, WebClient, error_response,
 };
 use crate::{Event, Permissions, Skill};
 
@@ -58,8 +58,8 @@ pub struct Agent {
     thinking: Thinking,
     req: ChatRequest,
     cache_key: Uuid,
-    /// How the tools run, shared with the subagents.
-    context: Arc<ToolContext>,
+    /// Runs the tools, shared with the subagents.
+    executor: Arc<Executor>,
     host: HostTools,
     /// Shared with the subagents, with what the user allowed meanwhile.
     permissions: Permissions,
@@ -122,7 +122,7 @@ impl Agent {
                 .with_tools(tools::definitions())
                 .append_tool(TaskTool::definition()),
             cache_key: Uuid::new_v4(),
-            context: Arc::default(),
+            executor: Arc::default(),
             host: HostTools::default(),
             permissions: Permissions::default(),
             retry: RetryPolicy::default(),
@@ -157,7 +157,7 @@ impl Agent {
                 ..ChatRequest::default()
             },
             cache_key: Uuid::new_v4(),
-            context: self.context.clone(),
+            executor: self.executor.clone(),
             host: HostTools {
                 asker: None,
                 ..self.host.clone()
@@ -258,8 +258,8 @@ impl Agent {
         self.plan
     }
 
-    /// Offer the `background` option of `bash`, which the tool context must
-    /// allow too (see `BashContext::background`).
+    /// Offer the `background` option of `bash`, which what runs the tools
+    /// must allow too (see `BashContext::background`).
     pub fn with_background_commands(mut self) -> Self {
         for tool in self.req.tools.iter_mut().flatten() {
             if tool.name.as_ref() == tools::BASH_TOOL {
@@ -337,9 +337,14 @@ impl Agent {
         self.auto_compact_tokens
     }
 
-    /// Set how the tools run.
-    pub fn with_tool_context(mut self, context: ToolContext) -> Self {
-        self.context = Arc::new(context);
+    /// Run the tools in this process, as `context` says.
+    pub fn with_tool_context(self, context: ToolContext) -> Self {
+        self.with_executor(Executor::Local(context))
+    }
+
+    /// Set what runs the tools.
+    pub fn with_executor(mut self, executor: Executor) -> Self {
+        self.executor = Arc::new(executor);
         self
     }
 
@@ -391,7 +396,7 @@ impl Agent {
     }
 
     /// Drop the conversation history, keeping the model, system prompt, and
-    /// tool context.
+    /// tools.
     pub fn clear(&mut self) {
         self.req.messages = Vec::new();
         self.attached = Vec::new();
@@ -399,7 +404,7 @@ impl Agent {
     }
 
     /// Replace the conversation history, keeping the model, system prompt, and
-    /// tool context.
+    /// tools.
     pub fn set_history(&mut self, messages: Vec<ChatMessage>) {
         self.req.messages = messages;
         self.cache_key = Uuid::new_v4();
@@ -470,10 +475,7 @@ impl Agent {
     /// the model, and return its result. Nothing joins the conversation.
     pub async fn run_command(&self, command: &str, on_output: impl FnMut(&str)) -> String {
         let call = user_call(tools::BASH_TOOL, json!({ "command": command }));
-        tools::execute_streaming(&call, &self.context, on_output)
-            .await
-            .0
-            .content
+        self.executor.execute(&call, on_output).await.0.content
     }
 
     /// The message of the user saying `text`, with the files it names with
@@ -484,7 +486,7 @@ impl Agent {
         let mut parts = vec![ContentPart::Text(text.to_owned())];
         for path in mentions(text) {
             let call = user_call(tools::READ_TOOL, json!({ "path": path }));
-            let (resp, details) = tools::execute(&call, &self.context).await;
+            let (resp, details) = self.executor.execute(&call, |_| {}).await;
             let Ok(out) = serde_json::from_str::<ReadOutput>(&resp.content) else {
                 continue;
             };
@@ -514,14 +516,6 @@ impl Agent {
             parts.push(ContentPart::Text(PLAN_OFF.to_owned()));
         }
         ChatMessage::user(MessageContent::from_parts(parts))
-    }
-
-    /// Stop the commands the `bash` tool started in the background, unless
-    /// `keep_jobs`: call it between prompts. Returns whether such commands
-    /// were running, or ended since the last call, as they may have changed
-    /// files.
-    pub fn stop_background(&self, keep_jobs: bool) -> bool {
-        self.context.bash.jobs.stop_unless(keep_jobs)
     }
 
     /// Send a user message, run the tool calls the model makes, and return
@@ -680,7 +674,7 @@ impl Agent {
         let tools = Tools {
             host: &self.host,
             permissions: &self.permissions,
-            context: &self.context,
+            executor: &self.executor,
             sub,
         };
         let mut pending = Pending {
@@ -821,7 +815,7 @@ fn user_call(name: &str, args: serde_json::Value) -> ToolCall {
 struct Tools<'a> {
     host: &'a HostTools,
     permissions: &'a Permissions,
-    context: &'a ToolContext,
+    executor: &'a Executor,
     /// What the subagents of the tasks are made from.
     sub: Option<&'a Agent>,
 }
@@ -829,9 +823,8 @@ struct Tools<'a> {
 impl Tools<'_> {
     /// The result of `call`: `refusal` when it must not run or what the
     /// user says when asked to approve it (with `tag` before the
-    /// question), else what a subagent, a host tool or the tools of
-    /// `context` answer.
-    /// `on_event` gets what it reports meanwhile.
+    /// question), else what a subagent, a host tool or the executor
+    /// answers. `on_event` gets what it reports meanwhile.
     async fn answer(
         self,
         call: &ToolCall,
@@ -851,10 +844,9 @@ impl Tools<'_> {
         if let Some(resp) = self.host.run(call).await {
             return (resp, None);
         }
-        tools::execute_streaming(call, self.context, |chunk| {
-            on_event(Event::ToolOutput(chunk))
-        })
-        .await
+        self.executor
+            .execute(call, |chunk| on_event(Event::ToolOutput(chunk)))
+            .await
     }
 }
 

@@ -451,26 +451,7 @@ async fn background_command_returns_at_once_and_logs_its_output() {
     let file = Path::new(&out.output_file);
     assert!(eventually(|| std::fs::read_to_string(file).unwrap() == "red\n").await);
 
-    ctx.jobs.stop();
-    assert!(ctx.jobs.pids().is_empty());
-    assert!(eventually(|| !group_alive(out.pid)).await);
     std::fs::remove_file(file).unwrap();
-}
-
-#[tokio::test]
-async fn jobs_keep_running_until_asked() {
-    let ctx = jobs_ctx();
-    let out = job("sleep 30")
-        .start_in(Path::new("."), &ctx)
-        .await
-        .unwrap();
-
-    assert!(ctx.jobs.stop_unless(true));
-    assert!(group_alive(out.pid));
-    assert!(ctx.jobs.stop_unless(false));
-    assert!(eventually(|| !group_alive(out.pid)).await);
-    assert!(!ctx.jobs.stop_unless(false));
-    std::fs::remove_file(out.output_file).unwrap();
 }
 
 #[tokio::test]
