@@ -2,16 +2,18 @@
 // Copyright (C) 2026 Andrea Cervesato <andrea.cervesato@linux.dev>
 
 //! The left pane: the whole conversation, each tool call cropped to its
-//! first lines until it is expanded.
+//! first lines until it is expanded, and the thoughts of the model when
+//! asked for.
 
 use std::collections::HashSet;
+use std::ops::RangeBounds;
 use std::time::Duration;
 
 use ratatui::style::Style;
 use ratatui::text::{Line, Span};
 
 use crate::markdown::{self, Hanging};
-use crate::model::{Block, Conversation, Node, Output, Status, Step, Tool};
+use crate::model::{Block, Conversation, Node, Output, Status, Step, Thought, Tool};
 use crate::text::{Tokens, expand_tabs, wrap_spans};
 use crate::theme;
 
@@ -50,11 +52,12 @@ impl Row {
 }
 
 /// The rows of `conversation` in `width` columns, with the blocks in
-/// `expanded` whole, its texts rendered through `markdown`, and `spinner`
-/// as the mark of what runs.
+/// `expanded` whole, what the model thought if `thoughts`, its texts
+/// rendered through `markdown`, and `spinner` as the mark of what runs.
 pub fn rows(
     conversation: &Conversation,
     expanded: &HashSet<Block>,
+    thoughts: bool,
     markdown: &mut markdown::Cache,
     width: u16,
     spinner: &str,
@@ -74,16 +77,18 @@ pub fn rows(
     }
     for (turn, t) in conversation.turns.iter().enumerate() {
         rows.prompt(turn, &t.prompt);
+        let thoughts = if thoughts { &t.thoughts[..] } else { &[] };
+        let mut item = 0;
         for (step, s) in t.steps.iter().enumerate() {
-            rows.step(
-                Block {
-                    turn,
-                    step,
-                    sub: None,
-                },
-                s,
-            );
+            let block = Block {
+                turn,
+                step,
+                sub: None,
+            };
+            rows.step(block, s, item, thoughts);
+            item += s.items();
         }
+        rows.thoughts(thoughts, item.., "", None);
     }
     rows.rows
 }
@@ -160,7 +165,36 @@ impl Rows<'_> {
         }
     }
 
-    fn step(&mut self, block: Block, step: &Step) {
+    /// Those of `thoughts` that were at the items `at` of their turn, as
+    /// part of `block`.
+    fn thoughts(
+        &mut self,
+        thoughts: &[Thought],
+        at: impl RangeBounds<usize>,
+        indent: &'static str,
+        block: Option<Block>,
+    ) {
+        let shown = |t: &&Thought| at.contains(&t.at) && !t.text.trim().is_empty();
+        for thought in thoughts.iter().filter(shown) {
+            for line in thought.text.trim().split('\n') {
+                let prefix = vec![Span::raw(indent)];
+                self.wrapped(prefix, line, theme::THOUGHT, Style::new(), block);
+            }
+            if block.is_none() {
+                self.push(Line::default(), None);
+            }
+        }
+    }
+
+    /// `step`, whose first item is `item` in its turn, with those of
+    /// `thoughts` that led to it.
+    fn step(&mut self, block: Block, step: &Step, item: usize, thoughts: &[Thought]) {
+        // Those between the calls of a group are there when it expands.
+        let whole = matches!(step, Step::Group(_))
+            && step.status() != Status::Running
+            && self.expanded.contains(&block);
+        let before = if whole { 1 } else { step.items() };
+        self.thoughts(thoughts, item..item + before, "", None);
         let start = self.rows.len();
         match step {
             Step::Text(text) => {
@@ -178,8 +212,12 @@ impl Rows<'_> {
                 let elapsed = tools.iter().map(|t| t.elapsed).sum();
                 let block = (step.status() != Status::Running).then_some(block);
                 self.header(step.status(), &name, &detail, elapsed, "", block);
-                if let Some(group) = block.filter(|b| self.expanded.contains(b)) {
+                if let Some(group) = block.filter(|_| whole) {
                     for (i, tool) in tools.iter().enumerate() {
+                        if i > 0 {
+                            let at = item + i;
+                            self.thoughts(thoughts, at..=at, GROUP_INDENT, block);
+                        }
                         let sub = Block {
                             sub: Some(i),
                             ..group

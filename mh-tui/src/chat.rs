@@ -368,7 +368,7 @@ impl Chat {
             let text = |u: &Update| {
                 matches!(
                     u,
-                    Update::Reasoning | Update::TextDelta(_) | Update::Text(_)
+                    Update::Reasoning(_) | Update::TextDelta(_) | Update::Text(_)
                 )
             };
             if let Some(update) = Update::from_event(event).filter(|u| !text(u)) {

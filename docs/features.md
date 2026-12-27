@@ -12,7 +12,8 @@ screen. `--continue`, `--resume ID` and `--fork` open it on a session;
   its tool calls, with their results cropped to 15 lines. Consecutive
   reads and searches show as one group, and a `task` shows the last 5
   calls of its subagent. A click on a cropped result or a group shows it
-  whole; Ctrl-O shows or crops them all.
+  whole; Ctrl-O shows them all, with what the model thought in gray
+  where it did, or hides it all again.
 - At start, the logo tells the version, the provider of the model and
   where its credentials come from, the `AGENTS.md` files, custom commands
   and skills in use, and whether the session is new or continued.
@@ -71,8 +72,9 @@ screen. `--continue`, `--resume ID` and `--fork` open it on a session;
   and PageDown scroll the conversation, Ctrl-Home and Ctrl-End go to its
   top and its bottom.
 - Ctrl-F searches what the conversation shows, ignoring case: Ctrl-O
-  first to search the cropped results whole. Up or Enter goes to the
-  match above, Down to the one below, and Esc closes the search.
+  first to search the thoughts and the cropped results too. Up or Enter
+  goes to the match above, Down to the one below, and Esc closes the
+  search.
 - A drag selects text and copies it to the clipboard through the
   terminal (OSC 52). Shift and a drag uses the selection of the terminal.
 

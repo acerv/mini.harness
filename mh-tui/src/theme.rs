@@ -117,6 +117,8 @@ pub const USER: Style = Style::new()
 pub const MUTED: Style = Style::new().fg(COMMENT);
 /// Tool output: dim, but readable.
 pub const OUTPUT: Style = Style::new().fg(DARK5);
+/// What the model thinks.
+pub const THOUGHT: Style = MUTED.add_modifier(Modifier::ITALIC);
 pub const TOOL: Style = Style::new().fg(BLUE).add_modifier(Modifier::BOLD);
 pub const TOOL_ARG: Style = Style::new().fg(FG_DARK);
 pub const SUCCESS: Style = Style::new().fg(GREEN1);
@@ -164,7 +166,7 @@ impl tui_markdown::StyleSheet for Markdown {
     }
 
     fn blockquote(&self) -> Style {
-        MUTED.add_modifier(Modifier::ITALIC)
+        THOUGHT
     }
 
     fn heading_meta(&self) -> Style {

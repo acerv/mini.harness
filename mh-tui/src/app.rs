@@ -152,6 +152,8 @@ pub struct App {
     conversation: Conversation,
     status: StatusInfo,
     expanded: HashSet<Block>,
+    /// Whether what the model thought shows.
+    thoughts: bool,
     /// Turns whose steps the tree hides.
     folded: HashSet<usize>,
     focus: Focus,
@@ -222,6 +224,7 @@ impl App {
             conversation,
             status,
             expanded: HashSet::new(),
+            thoughts: false,
             folded: HashSet::new(),
             focus: Focus::Prompt,
             input: Input::default(),
@@ -620,6 +623,7 @@ impl App {
         self.rows = transcript::rows(
             &self.conversation,
             &self.expanded,
+            self.thoughts,
             &mut self.markdown,
             left.width,
             spinner,
@@ -1218,9 +1222,11 @@ impl App {
         self.pending = Some(Pending::Reveal(block));
     }
 
-    /// Expand every block, or crop them all when some are expanded.
+    /// Show the thoughts and expand every block, or hide and crop them all
+    /// when some show whole.
     pub fn toggle_all(&mut self) {
-        if self.expanded.is_empty() {
+        self.thoughts = !self.thoughts && self.expanded.is_empty();
+        if self.thoughts {
             self.expanded = blocks(&self.conversation.turns).collect();
         } else {
             self.expanded.clear();

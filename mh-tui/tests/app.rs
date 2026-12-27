@@ -359,6 +359,24 @@ fn ctrl_o_expands_and_crops_everything() {
 }
 
 #[test]
+fn ctrl_o_shows_and_hides_the_thoughts() {
+    // With no call to expand.
+    let mut screen = Screen {
+        terminal: Terminal::new(TestBackend::new(110, HEIGHT)).unwrap(),
+        app: App::new(Conversation::default(), status(), History::default()),
+    };
+    screen.app.start_prompt("go");
+    screen.app.apply(Update::Reasoning("Which way?".to_owned()));
+    screen.app.apply(Update::Text("Left.".to_owned()));
+    screen.draw();
+    assert!(!screen.screen().contains("Which way?"));
+    screen.ctrl('o');
+    assert!(screen.screen().contains("Which way?"));
+    screen.ctrl('o');
+    assert!(!screen.screen().contains("Which way?"));
+}
+
+#[test]
 fn the_keys_pick_and_expand_a_call() {
     let mut screen = Screen::new();
     screen.key(KeyCode::Tab, KeyModifiers::NONE);
@@ -469,7 +487,7 @@ fn the_title_tells_what_the_agent_does() {
     assert_eq!(screen.app.title(), "mh");
     screen.app.start_prompt("go");
     assert_eq!(screen.app.title(), "mh: Working");
-    screen.app.apply(Update::Reasoning);
+    screen.app.apply(Update::Reasoning("hm".to_owned()));
     assert_eq!(screen.app.title(), "mh: Thinking");
     screen.draw();
     assert_eq!(screen.screen().matches("Thinking").count(), 1);

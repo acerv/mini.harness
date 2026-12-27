@@ -160,6 +160,11 @@ impl Step {
         }
     }
 
+    /// How many items of its turn it is: a call each, else one.
+    pub fn items(&self) -> usize {
+        self.tools().len().max(1)
+    }
+
     fn tools_mut(&mut self) -> &mut [Tool] {
         match self {
             Step::Tool(tool) => std::slice::from_mut(tool),
@@ -212,11 +217,28 @@ impl Step {
     }
 }
 
+/// What the model thought at a point of a turn.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Thought {
+    /// The items of the turn before it, which stay as many when calls
+    /// become a group.
+    pub at: usize,
+    pub text: String,
+}
+
 /// A prompt and what answered it.
 #[derive(Debug, Clone, Default)]
 pub struct Turn {
     pub prompt: String,
     pub steps: Vec<Step>,
+    /// In order, apart from the steps as they are hidden by default.
+    pub thoughts: Vec<Thought>,
+}
+
+impl Turn {
+    fn items(&self) -> usize {
+        self.steps.iter().map(Step::items).sum()
+    }
 }
 
 /// A step that expands: its turn, its step, and its place in a group.
@@ -267,7 +289,7 @@ impl Conversation {
         self.writing = false;
         self.turns.push(Turn {
             prompt: printable(prompt).into_owned(),
-            steps: Vec::new(),
+            ..Turn::default()
         });
     }
 
@@ -288,20 +310,36 @@ impl Conversation {
         }
     }
 
-    fn steps(&mut self) -> &mut Vec<Step> {
+    /// The last turn, started if there is none.
+    fn turn(&mut self) -> &mut Turn {
         if self.turns.is_empty() {
             self.turns.push(Turn::default());
         }
         let turn = self.turns.len() - 1;
-        &mut self.turns[turn].steps
+        &mut self.turns[turn]
+    }
+
+    fn steps(&mut self) -> &mut Vec<Step> {
+        &mut self.turn().steps
     }
 
     /// Show `update`.
     pub fn apply(&mut self, update: Update) {
-        self.thinking = !self.compacting && matches!(update, Update::Reasoning);
+        let thinking = !self.compacting && matches!(update, Update::Reasoning(_));
+        let thought = std::mem::replace(&mut self.thinking, thinking);
         match update {
-            Update::Reasoning => {}
-            Update::TextDelta(_) | Update::Text(_) if self.compacting => {}
+            Update::Reasoning(_) | Update::TextDelta(_) | Update::Text(_) if self.compacting => {}
+            Update::Reasoning(text) => {
+                let text = printable(&text);
+                let turn = self.turn();
+                match turn.thoughts.last_mut() {
+                    Some(last) if thought => last.text.push_str(&text),
+                    _ => turn.thoughts.push(Thought {
+                        at: turn.items(),
+                        text: text.into_owned(),
+                    }),
+                }
+            }
             Update::TextDelta(text) => {
                 let text = printable(&text).into_owned();
                 if self.writing
@@ -334,10 +372,14 @@ impl Conversation {
                 delay,
                 reason,
             } => {
-                // What the failed attempt wrote is not part of the turn.
+                // What the failed attempt thought and wrote is not part
+                // of the turn.
                 if std::mem::take(&mut self.writing) {
                     self.steps().pop();
                 }
+                let turn = self.turn();
+                let items = turn.items();
+                turn.thoughts.retain(|t| t.at < items);
                 self.notice(&retry_notice(attempt, delay, &reason));
             }
             Update::ToolCall { id, name, args } => {
@@ -463,6 +505,11 @@ impl Conversation {
                 ChatRole::Assistant => {
                     for part in msg.content.parts() {
                         match part {
+                            ContentPart::ReasoningContent(text) => {
+                                // Each is a thought of its own.
+                                self.thinking = false;
+                                self.apply(Update::Reasoning(text.clone()));
+                            }
                             ContentPart::Text(text) if !text.trim().is_empty() => {
                                 self.apply(Update::Text(text.clone()));
                             }

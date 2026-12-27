@@ -56,7 +56,7 @@ fn rows_of(rows: &[Row], block: Block) -> Vec<String> {
 }
 
 fn rows(c: &Conversation, expanded: &HashSet<Block>) -> Vec<Row> {
-    transcript::rows(c, expanded, &mut Cache::default(), WIDTH, "*")
+    transcript::rows(c, expanded, false, &mut Cache::default(), WIDTH, "*")
 }
 
 #[test]
@@ -132,6 +132,56 @@ fn groups_expand_into_their_calls() {
 }
 
 #[test]
+fn thoughts_show_where_they_happened() {
+    let mut c = Conversation::default();
+    c.start("do it");
+    for (id, thought) in [("a", "First a."), ("b", "Then\nb.")] {
+        c.apply(Update::Reasoning(thought.to_owned()));
+        c.apply(Update::ToolCall {
+            id: id.to_owned(),
+            name: "read".to_owned(),
+            args: json!({ "path": id }),
+        });
+        c.apply(Update::ToolResult {
+            id: id.to_owned(),
+            content: json!({ "content": "x" }).to_string(),
+            details: None,
+        });
+    }
+    c.apply(Update::Reasoning("  \n".to_owned()));
+    c.apply(Update::TurnEnd(None));
+    c.apply(Update::Reasoning("All read.".to_owned()));
+
+    let shown = |expanded, thoughts| -> Vec<String> {
+        let cache = &mut Cache::default();
+        let rows = transcript::rows(&c, &expanded, thoughts, cache, WIDTH, "*");
+        let text = rows.iter().map(Row::text);
+        text.filter(|t| !t.is_empty()).collect()
+    };
+    let group = "✓ read 2 files";
+    assert_eq!(shown(HashSet::new(), false), [" do it", group]);
+    assert_eq!(
+        shown(HashSet::new(), true),
+        [" do it", "First a.", "Then", "b.", group, "All read."]
+    );
+    assert_eq!(
+        shown(HashSet::from([block(0, None)]), true),
+        [
+            " do it",
+            "First a.",
+            group,
+            "  ✓ read a",
+            "    ⎿ x",
+            "  Then",
+            "  b.",
+            "  ✓ read b",
+            "    ⎿ x",
+            "All read.",
+        ]
+    );
+}
+
+#[test]
 fn running_calls_show_their_last_lines() {
     let mut c = Conversation::default();
     c.start("do it");
@@ -142,7 +192,14 @@ fn running_calls_show_their_last_lines() {
     });
     let output: String = (0..CROP_LINES + 3).map(|i| format!("out {i}\n")).collect();
     c.apply(Update::ToolOutput(output + "partial"));
-    let rows = transcript::rows(&c, &HashSet::new(), &mut Cache::default(), WIDTH, "⠋");
+    let rows = transcript::rows(
+        &c,
+        &HashSet::new(),
+        false,
+        &mut Cache::default(),
+        WIDTH,
+        "⠋",
+    );
     let text: Vec<String> = rows.iter().map(Row::text).collect();
     assert!(text.contains(&"⠋ bash make".to_owned()));
     assert!(text.iter().any(|t| t.ends_with("partial")));

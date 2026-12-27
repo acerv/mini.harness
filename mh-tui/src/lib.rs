@@ -293,8 +293,8 @@ fn apply_all(first: Update, rx: &mut mpsc::UnboundedReceiver<Update>, app: &mut 
     let mut pending = first;
     while let Ok(next) = rx.try_recv() {
         match (&mut pending, next) {
-            (Update::TextDelta(all), Update::TextDelta(more)) => all.push_str(&more),
-            (Update::Reasoning, Update::Reasoning) => {}
+            (Update::TextDelta(all), Update::TextDelta(more))
+            | (Update::Reasoning(all), Update::Reasoning(more)) => all.push_str(&more),
             (_, next) => app.apply(std::mem::replace(&mut pending, next)),
         }
     }

@@ -6,7 +6,7 @@
 use std::collections::HashMap;
 use std::time::Duration;
 
-use genai::chat::{ChatMessage, ToolCall, ToolResponse};
+use genai::chat::{ChatMessage, ContentPart, MessageContent, ToolCall, ToolResponse};
 use mh_core::ToolDetails;
 use mh_core::tools::{Diff, DiffHunk, DiffLine, Todo};
 use mh_tui::model::{Conversation, Output, Status, Step, Tool};
@@ -27,6 +27,19 @@ fn result(id: &str, content: Value) -> Update {
         content: content.to_string(),
         details: None,
     }
+}
+
+fn thought(text: &str) -> Update {
+    Update::Reasoning(text.to_owned())
+}
+
+/// The thoughts of the last turn, with the items before them.
+fn thoughts(c: &Conversation) -> Vec<(usize, &str)> {
+    let turn = c.turns.last().unwrap();
+    turn.thoughts
+        .iter()
+        .map(|t| (t.at, t.text.as_str()))
+        .collect()
 }
 
 fn steps(c: &Conversation) -> &[Step] {
@@ -59,12 +72,12 @@ fn the_model_thinks_until_something_else_comes() {
         call("a", "bash", json!({})),
         Update::TurnEnd(None),
     ] {
-        c.apply(Update::Reasoning);
+        c.apply(thought("hm"));
         assert!(c.thinking);
         c.apply(end);
         assert!(!c.thinking);
     }
-    c.apply(Update::Reasoning);
+    c.apply(thought("hm"));
     c.interrupt();
     assert!(!c.thinking);
 }
@@ -73,7 +86,7 @@ fn the_model_thinks_until_something_else_comes() {
 fn a_thought_does_not_split_the_text() {
     let mut c = started();
     c.apply(Update::TextDelta("Hel".to_owned()));
-    c.apply(Update::Reasoning);
+    c.apply(thought("hm"));
     c.apply(Update::TextDelta("lo".to_owned()));
     c.apply(Update::Text("Hello".to_owned()));
     assert!(matches!(steps(&c), [Step::Text(t)] if t == "Hello"));
@@ -83,12 +96,68 @@ fn a_thought_does_not_split_the_text() {
 fn reads_group_when_thoughts_were_between_them() {
     let mut c = started();
     for id in ["a", "b"] {
-        c.apply(Update::Reasoning);
+        c.apply(thought("hm"));
         c.apply(Update::TurnEnd(None));
         c.apply(call(id, "read", json!({})));
         c.apply(result(id, json!({})));
     }
     assert!(matches!(steps(&c), [Step::Group(reads)] if reads.len() == 2));
+    // They stay before the call they led to.
+    assert_eq!(thoughts(&c), [(0, "hm"), (1, "hm")]);
+}
+
+#[test]
+fn thoughts_join_until_something_else_comes() {
+    let mut c = started();
+    c.apply(thought("Let me "));
+    c.apply(thought("see\x1b[2J"));
+    c.apply(Update::Text("Hi".to_owned()));
+    c.apply(thought("Done?"));
+    assert_eq!(thoughts(&c), [(0, "Let me see[2J"), (1, "Done?")]);
+}
+
+#[test]
+fn thoughts_of_a_failed_attempt_go() {
+    let mut c = started();
+    c.apply(thought("kept"));
+    c.apply(call("a", "bash", json!({})));
+    c.apply(result("a", json!({})));
+    c.apply(thought("lost"));
+    c.apply(Update::TextDelta("Hel".to_owned()));
+    c.apply(thought("lost too"));
+    c.apply(Update::Retry {
+        attempt: 1,
+        delay: Duration::from_secs(1),
+        reason: "overloaded".to_owned(),
+    });
+    assert_eq!(thoughts(&c), [(0, "kept")]);
+}
+
+#[test]
+fn thoughts_on_a_summary_do_not_show() {
+    let mut c = started();
+    c.apply(Update::Compacting(1000));
+    c.apply(thought("what matters"));
+    assert!(!c.thinking);
+    assert_eq!(thoughts(&c), []);
+}
+
+#[test]
+fn saved_thoughts_show_again() {
+    let reasoning = |text: &str| ContentPart::ReasoningContent(text.to_owned());
+    let parts = vec![
+        reasoning("one"),
+        reasoning("two"),
+        ContentPart::Text("Hi".to_owned()),
+    ];
+    let mut c = Conversation::default();
+    let messages = [
+        ChatMessage::user("hello"),
+        ChatMessage::assistant(MessageContent::from_parts(parts)),
+    ];
+    c.restore(&messages, &HashMap::new(), None);
+    assert_eq!(thoughts(&c), [(0, "one"), (0, "two")]);
+    assert!(!c.thinking);
 }
 
 #[test]

@@ -10,8 +10,7 @@ use mh_core::{Event, TokenUsage, ToolDetails};
 /// An [`Event`] the UI shows, owned.
 #[derive(Debug, Clone)]
 pub enum Update {
-    /// The model thinks: the UI tells so, not what.
-    Reasoning,
+    Reasoning(String),
     TextDelta(String),
     Text(String),
     TurnEnd(Option<TokenUsage>),
@@ -63,7 +62,7 @@ impl Update {
     pub fn from_event(event: Event<'_>) -> Option<Self> {
         Some(match event {
             Event::Messages(_) | Event::TurnStart => return None,
-            Event::ReasoningDelta(_) => Self::Reasoning,
+            Event::ReasoningDelta(text) => Self::Reasoning(text.to_owned()),
             Event::TextDelta(text) => Self::TextDelta(text.to_owned()),
             Event::Text(text) => Self::Text(text.to_owned()),
             Event::TurnEnd(usage) => Self::TurnEnd(usage.map(TokenUsage::from_genai)),
