@@ -103,8 +103,8 @@ enum Pending {
     Row(usize),
 }
 
-/// The model, its effort and the size of the conversation, for the
-/// status line.
+/// The model, its effort, the size of the conversation and the sandbox,
+/// for the status line.
 #[derive(Debug, Clone)]
 pub struct StatusInfo {
     pub model: String,
@@ -115,6 +115,8 @@ pub struct StatusInfo {
     pub compact_at: Option<u64>,
     /// Tokens used since the start.
     pub usage: TokenUsage,
+    /// Whether the tools run in the sandbox.
+    pub sandbox: bool,
 }
 
 impl StatusInfo {
@@ -591,6 +593,7 @@ impl App {
             thinking: self.status.thinking,
             context: self.status.context,
             compact_at: self.status.compact_at,
+            sandbox: self.status.sandbox,
             folder: &self.folder,
             message: self.message.map(|(text, _)| text),
         }

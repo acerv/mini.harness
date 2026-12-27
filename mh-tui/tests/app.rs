@@ -99,6 +99,7 @@ fn status() -> StatusInfo {
         context: 18_200,
         compact_at: Some(200_000),
         usage: TokenUsage::default(),
+        sandbox: false,
     }
 }
 
@@ -419,6 +420,21 @@ fn the_footer_tells_the_model_and_the_context() {
     screen.app.apply(Update::TurnEnd(Some(usage)));
     screen.draw();
     assert!(screen.screen().contains("· 170K/200K context"));
+}
+
+#[test]
+fn the_footer_tells_the_sandbox() {
+    let mut screen = Screen::new();
+    assert!(!screen.screen().contains("sandbox"));
+
+    screen.app.status_mut().sandbox = true;
+    screen.draw();
+    assert!(screen.screen().contains("18.2K/200K context · sandbox"));
+
+    // Another conversation runs its tools there too.
+    screen.app.reset(Conversation::default());
+    screen.draw();
+    assert!(screen.screen().contains("context · sandbox"));
 }
 
 #[test]

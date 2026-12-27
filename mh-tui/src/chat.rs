@@ -292,12 +292,14 @@ impl Chat {
         saved(ui, res);
         // The files as they were before the prompts of another conversation.
         self.forget_checkpoints();
-        *ui.app.status_mut() = StatusInfo {
+        let status = ui.app.status_mut();
+        *status = StatusInfo {
             model: model.clone(),
             thinking,
             context,
             compact_at: self.agent.auto_compact(),
             usage,
+            sandbox: status.sandbox,
         };
         let text = format!(
             "resumed session {} · {} messages",

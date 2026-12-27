@@ -294,6 +294,8 @@ pub struct Setup {
     pub notify: bool,
     /// The colors of the terminal UI.
     pub theme: config::Theme,
+    /// Whether the tools run in the sandbox.
+    pub sandbox: bool,
 }
 
 async fn run(
@@ -422,6 +424,7 @@ fn setup(args: &Args, config: &Config, cwd: &Path, interactive: bool) -> Result<
         agents,
         notify: config.generic.notify,
         theme: config.generic.theme.unwrap_or_default(),
+        sandbox,
     })
 }
 

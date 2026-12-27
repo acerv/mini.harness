@@ -25,9 +25,10 @@ screen. `--continue`, `--resume ID` and `--fork` open it on a session;
   where the turns of the copy start. A terminal narrower than 90 columns
   hides the tree.
 - Under the conversation, the prompt and a status line: the model, its
-  thinking effort, as a wave that grows from white to red, and the
-  context used. While the agent works, a line over the prompt tells for
-  how long and the tokens the model wrote.
+  thinking effort, as a wave that grows from white to red, the context
+  used, and `sandbox` when the tools run in the
+  [sandbox](configuration.md#sandbox). While the agent works, a line over
+  the prompt tells for how long and the tokens the model wrote.
 - The terminal title tells what the agent does, as `mh: Running`.
 - The colors are those of Tokyo Night, or of its Day variant with
   `theme = "light"` in the config file.

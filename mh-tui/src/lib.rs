@@ -66,6 +66,7 @@ pub async fn run(setup: Setup, signals: Signals) -> Result<ExitCode, Error> {
         agents,
         notify,
         theme,
+        sandbox,
     } = setup;
     let cwd = std::env::current_dir()?;
     let mut conversation = Conversation::default();
@@ -84,6 +85,7 @@ pub async fn run(setup: Setup, signals: Signals) -> Result<ExitCode, Error> {
         context: session.as_ref().map_or(0, Session::context),
         compact_at: agent.auto_compact(),
         usage: session.as_ref().map(Session::usage).unwrap_or_default(),
+        sandbox,
     };
     let info = vec![
         logo::auth(agent.model(), credential.as_ref()),
