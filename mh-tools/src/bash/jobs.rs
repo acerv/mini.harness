@@ -118,7 +118,7 @@ fn append(file: &mut File, written: &mut u64, data: &[u8]) -> io::Result<()> {
 }
 
 /// Kills the command's process group if a pid was recorded.
-pub(super) fn kill_group(pid: Option<u32>) {
+pub(crate) fn kill_group(pid: Option<u32>) {
     let pid = pid
         .and_then(|p| i32::try_from(p).ok())
         .and_then(Pid::from_raw);

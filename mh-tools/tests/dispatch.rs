@@ -1,18 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Andrea Cervesato <andrea.cervesato@linux.dev>
 
-use genai::chat::ToolCall;
+mod common;
+
+use common::call;
 use mh_tools::{ToolContext, ToolDetails, execute_streaming};
 use serde_json::json;
-
-fn call(id: &str, name: &str, args: serde_json::Value) -> ToolCall {
-    ToolCall {
-        call_id: id.into(),
-        fn_name: name.into(),
-        fn_arguments: args,
-        thought_signatures: None,
-    }
-}
 
 #[tokio::test]
 async fn runs_parallel_calls_and_returns_edit_diff() {

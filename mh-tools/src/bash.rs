@@ -26,8 +26,9 @@ use crate::lock;
 mod jobs;
 mod output;
 
+use jobs::GroupGuard;
 pub use jobs::Jobs;
-use jobs::{GroupGuard, kill_group};
+pub(crate) use jobs::kill_group;
 use output::{Filter, Tail};
 
 /// Name of the `bash` tool.

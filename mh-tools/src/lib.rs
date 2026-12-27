@@ -14,10 +14,12 @@
 compile_error!("mh-tools only supports Linux");
 
 mod bash;
+mod client;
 mod diff;
 mod dispatch;
 mod edit;
 mod error;
+mod executor;
 mod find;
 mod grep;
 mod ls;
@@ -36,6 +38,7 @@ pub use bash::{
     BASH_TOOL, BashContext, BashOutput, BashTool, DEFAULT_BASH_TIMEOUT, JobOutput, Jobs,
     MAX_BASH_LINES, MAX_BASH_LOG_BYTES, MAX_BASH_OUTPUT, OutputFiles, PreExec,
 };
+pub use client::{WorkerClient, WorkerConfig};
 pub use diff::{
     DIFF_CONTEXT_LINES, Diff, DiffHunk, DiffLine, MAX_DIFF_BYTES, count_lines, diff_lines,
 };
@@ -45,6 +48,7 @@ pub use dispatch::{
 };
 pub use edit::{EDIT_TOOL, Edit, EditOutput, EditTool, MAX_EDIT_BYTES};
 pub use error::{ToolError, error_json};
+pub use executor::Executor;
 pub use find::{DEFAULT_FIND_LIMIT, FIND_TOOL, FindOutput, FindTool, MAX_FIND_BYTES};
 pub use grep::{
     DEFAULT_GREP_LIMIT, GREP_TOOL, GrepOutput, GrepTool, MAX_GREP_BYTES, MAX_GREP_LINE_CHARS,

@@ -4,7 +4,7 @@
 //! The messages between `mh` and a worker running its tools: one JSON
 //! value per line, of a limited size.
 
-use std::io;
+use std::io::{self, BufRead, Read};
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -58,6 +58,13 @@ pub(crate) fn frame(message: &impl Serialize) -> io::Result<Vec<u8>> {
 
 /// Read a line into `buf`, emptied first, failing when it is larger than
 /// [`MAX_FRAME_BYTES`]. Returns its size, 0 at the end of the input.
+pub(crate) fn read_line(reader: &mut impl BufRead, buf: &mut Vec<u8>) -> io::Result<usize> {
+    reset(buf);
+    let mut reader = reader.take(MAX_FRAME_BYTES as u64 + 1);
+    check_len(reader.read_until(b'\n', buf)?)
+}
+
+/// Like [`read_line`], without blocking.
 pub(crate) async fn read_line_async(
     reader: &mut (impl AsyncBufRead + Unpin),
     buf: &mut Vec<u8>,

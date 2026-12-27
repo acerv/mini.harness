@@ -7,8 +7,19 @@ use std::ffi::OsStr;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
+use genai::chat::ToolCall;
+
 pub fn p(path: &Path) -> String {
     path.to_string_lossy().into_owned()
+}
+
+pub fn call(id: &str, name: &str, args: serde_json::Value) -> ToolCall {
+    ToolCall {
+        call_id: id.into(),
+        fn_name: name.into(),
+        fn_arguments: args,
+        thought_signatures: None,
+    }
 }
 
 /// Set `$HOME` to `home`, or unset it.
