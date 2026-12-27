@@ -22,9 +22,8 @@ deny = ["web_search"]
 An unknown key, an empty model, or an unknown tool in `[permissions]` is
 an error, so a typo does not go unnoticed.
 
-Only the model and the thinking effort have options too, as they change
-from one run to the next. For the rest, give another file with
-`--config`, for example for a script that must not run commands:
+Only the model and the thinking effort have options too. For the rest,
+give another file with `--config`:
 
 ```sh
 mh --config ~/.mh/review.toml "review the last commit"
@@ -46,9 +45,9 @@ mh --config ~/.mh/review.toml "review the last commit"
 | `permissions.ask`             | Tools that wait for an approval; not offered without a terminal UI                             | none            |
 | `permissions.deny`            | Tools the model does not get                                                                   | none            |
 
-`*` names every tool, and a tool in several lists follows `allow`,
-then `deny`: see [Permissions](features.md#permissions). `web_hosts` limits `web_fetch`
-only, not `web_search` nor the commands of `bash`.
+See [Permissions](features.md#permissions) for `*` and for a tool in
+several lists. `web_hosts` limits `web_fetch` only, not `web_search` nor
+the commands of `bash`.
 
 ## Command-line options
 
@@ -66,16 +65,15 @@ only, not `web_search` nor the commands of `bash`.
 | `--login PROVIDER`, `--logout PROVIDER` | Log in to or out of a subscription (`anthropic`), then exit                                     |
 | `--install-skills`                      | Install the bundled skills in `~/.mh/skills`, or update the ones you did not change, then exit  |
 
-`--model` and `--thinking` win over the config file. A resumed session
-keeps its own model and thinking effort, unless `--model` or
-`--thinking` names another.
+`--model` and `--thinking` win over the config file and over what a
+resumed session used.
 
 ## Environment variables
 
-| Variable    | What it does                                                                        |
-| ----------- | ----------------------------------------------------------------------------------- |
-| `MH_MODEL`  | Model of a new session, like `--model`, which wins over it; it wins over the config |
-| `MH_CONFIG` | Config file to read, like `--config`; it must exist                                 |
+| Variable    | What it does                                                            |
+| ----------- | ----------------------------------------------------------------------- |
+| `MH_MODEL`  | Model of a new session; it wins over the config file, `--model` over it |
+| `MH_CONFIG` | Config file to read, like `--config`; it must exist                     |
 
 ## Environment of commands
 
@@ -88,9 +86,8 @@ such as `DEEPSEEK_API_KEY`, stay out of their reach.
 cannot read its memory through `/proc` or `ptrace`, where the keys and
 tokens it loaded live.
 
-This does not hide files: with no sandbox, a command can read
-`~/.mh/auth.toml` and `~/.mh/oauth.toml` as you can. Keys kept only in
-the environment of `mh` are the ones out of reach.
+This does not hide files: a command can read `~/.mh/auth.toml` and
+`~/.mh/oauth.toml` as you can.
 
 ## API keys
 
@@ -99,12 +96,6 @@ Each entry sets `api_key`, `endpoint`, or both:
 
 ```toml
 [deepseek]
-api_key = "sk-..."
-
-[anthropic]
-api_key = "sk-ant-..."
-
-[openai]
 api_key = "sk-..."
 
 # Custom endpoint, for example a local OpenAI-compatible server.

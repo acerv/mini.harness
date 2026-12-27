@@ -6,94 +6,74 @@
 screen. `--continue`, `--resume ID` and `--fork` open it on a session;
 `--resume` without an ID lists the sessions of the folder to pick one.
 
-The UI aims at simplicity and speed: one screen, no windows to manage,
-and the whole session always at hand. Its right pane is the history of
-the session, from the first prompt on, resumed sessions included: scroll
-it to see everything that happened, and click a prompt or a tool call to
-show it in the conversation.
+### Screen
 
 - On the left, the conversation: the text of the model in Markdown, its
   thoughts and its tool calls, with their results cropped to 15 lines.
-  Consecutive reads and searches show as one group. A `task` shows the
-  last 5 calls of its subagent. A click on a cropped result, a group or
-  a thought shows it whole; Ctrl-O shows or crops them all. A
-  scrollbar on its right tells where it is when it does not fit.
-- At start, the logo of `mh` tells the version, the provider of the
-  model and where its credentials come from (a warning when there are
-  none), the `AGENTS.md` files, custom commands and skills in use, and
-  whether the session is new or continued. It shows in the middle until
-  the first prompt, then above the conversation; `/new` and `/resume`
-  leave only the version.
-- On the right, a tree of the turns and their tool calls, the calls of a
-  subagent under its `task`, or `History empty` until the first prompt.
-  It follows the new calls, unless scrolled up, with a scrollbar on its
-  right when it does not fit. A terminal narrower than 90 columns hides
-  it. A click on a node shows it at the top of the conversation; a click
-  on the fold mark of a turn hides its calls. The plan of the last
-  `todo` call stays at the top of the tree until all of it is done. In a
-  forked session, a `⑂ fork of ID` row tells where the turns of the copy
-  start.
+  Consecutive reads and searches show as one group, and a `task` shows
+  the last 5 calls of its subagent. A click on a cropped result, a group
+  or a thought shows it whole; Ctrl-O shows or crops them all.
+- At start, the logo tells the version, the provider of the model and
+  where its credentials come from, the `AGENTS.md` files, custom commands
+  and skills in use, and whether the session is new or continued.
+- On the right, the history of the whole session: a tree of the turns and
+  their tool calls, the calls of a subagent under its `task`. A click on
+  a node shows it in the conversation; a click on the fold mark of a turn
+  hides its calls. The plan of the last `todo` call stays at the top
+  until all of it is done. In a forked session, `⑂ fork of ID` tells
+  where the turns of the copy start. A terminal narrower than 90 columns
+  hides the tree.
 - Under the conversation, the prompt and a status line: the model, its
-  thinking effort and the context used. The effort is a brain wave
-  (`∿∿───`), flat when off, that gets longer and goes from white to red
-  as the effort grows. While the agent works, an activity line over the
-  prompt tells for how long and the tokens the model wrote; a prompt of
-  a second or more ends with
-  `Worked for 12s · 3 tools · ↓ 1.2K tokens`.
-- The terminal title tells what the agent does (`mh: Thinking`,
-  `mh: Running`, `mh: Question`), and is `mh` when idle. The title from
-  before comes back on exit, in the terminals that keep it.
-- The colors are those of Tokyo Night, whatever the colors of the
-  terminal; `theme = "light"` in the config file picks its Day variant,
-  for a light terminal.
+  thinking effort, as a wave that grows from white to red, and the
+  context used. While the agent works, a line over the prompt tells for
+  how long and the tokens the model wrote.
+- The terminal title tells what the agent does, as `mh: Running`.
+- The colors are those of Tokyo Night, or of its Day variant with
+  `theme = "light"` in the config file.
 - With `notify = true` in the config file, `mh` rings the terminal bell
   when a prompt that ran for 10 seconds or more ends or asks a question.
   Terminals that take OSC 777 (foot, Ghostty, WezTerm, …) also show a
-  desktop notification telling why (`Prompt done`, `Prompt failed`,
-  `Question waiting`).
+  desktop notification.
+
+### Prompt
+
 - Enter sends the prompt; Shift-Enter, Alt-Enter or Ctrl-J starts a new
   line. Up and Down past the first and last lines bring back the prompts
-  sent before, kept in `~/.mh/history`. While the agent works, what you
-  send waits under the activity line and joins the conversation before
-  the next request to the model. What has not joined when the prompt ends
-  goes back to the prompt.
-- `/` lists the [commands](#commands), then the custom commands and the
-  skills, as `@` lists the files. A prompt brought back with Up or Down
-  opens no list until you edit it.
-- `@` lists the files of the folder that match what follows, but the
-  ones git ignores and the hidden ones: the arrows pick one, Tab or Enter
-  puts it in the prompt, Esc closes the list. The files a prompt names
-  with `@path` are attached to it, as with one prompt.
-- Ctrl-V pastes the image of the clipboard, read with `wl-paste` on
-  Wayland or `xclip` on X11, as `[Image #1]` in the prompt. It goes to the
-  model with the prompt, unless you delete its name.
-- `!command` runs a shell command as `bash` runs those of the model, and
-  shows it in the conversation; the model does not see it. It waits for
-  the prompt that runs to end.
-- Esc stops the prompt. Ctrl-C stops it too, and clears the prompt when
-  idle; it never quits. Ctrl-D quits when the prompt is empty.
+  sent before, kept in `~/.mh/history`.
+- What you send while the agent works joins the conversation before the
+  next request to the model, or goes back to the prompt when there is
+  none.
+- `/` lists the [commands](#commands), the custom commands and the
+  skills; `@` lists the files of the folder, but the hidden ones and
+  those git ignores. The arrows pick one, Tab or Enter puts it in the
+  prompt, Esc closes the list. The files named with `@path` are attached
+  to the prompt.
+- Ctrl-V pastes the image of the clipboard as `[Image #1]`, read with
+  `wl-paste` on Wayland or `xclip` on X11. Delete its name to leave it
+  out.
+- `!command` runs a shell command and shows it in the conversation; the
+  model does not see it. It waits for the prompt that runs to end.
+- Shift-Tab turns plan mode on or off between prompts. In plan mode the
+  model may only use the tools that change nothing and ask you questions,
+  then answers with a plan.
+- A question of the model (`ask_user`), or a call waiting for your
+  approval (the `ask` permission), shows over the prompt with its
+  answers: pick one with the arrows and Enter, or type another.
+
+### Keys and mouse
+
+- Esc stops the prompt. Ctrl-C copies the selection, else stops the
+  prompt, or clears it when idle; it never quits. Ctrl-D quits when the
+  prompt is empty.
 - Tab moves between the prompt, the conversation and the tree. In the
   conversation, the arrows pick a call and Enter shows it whole; in the
   tree, Enter goes to the node picked and Space folds its turn. PageUp
   and PageDown scroll.
-- Ctrl-F searches the conversation, ignoring case, in what it shows:
-  Ctrl-O first to search the cropped results whole. The prompt takes
-  the text to find, the view goes to the last match, Up or Enter goes to
-  the one above and Down to the one below, and the status line tells
-  which one of how many, as `3/12`. Esc closes the search.
-- Shift-Tab turns plan mode on or off between prompts. In plan mode the
-  model looks around with the tools that change nothing, may ask you
-  questions, and answers with a plan; the others are refused. The first
-  prompt after it tells the model it may now change things.
-- A question of the model (`ask_user`), or a call waiting for your
-  approval (the `ask` permission), shows over the prompt with its
-  answers: pick one with the arrows and Enter, or type another.
+- Ctrl-F searches what the conversation shows, ignoring case: Ctrl-O
+  first to search the cropped results whole. Up or Enter goes to the
+  match above, Down to the one below, and Esc closes the search.
 - A drag selects text and copies it to the clipboard through the
-  terminal (OSC 52). Ctrl-C copies the selection again and clears it, and
-  the status line tells `copied` after the context for 1.5 seconds; it
-  stops or clears the prompt only when nothing is selected. Shift and a
-  drag uses the selection of the terminal.
-- The session is saved after each prompt, even a stopped one.
+  terminal (OSC 52). Shift and a drag uses the selection of the terminal.
 
 ### Commands
 
@@ -180,7 +160,6 @@ no answer passes a rule nobody checked. The schema file is at most
 
 ## Agent
 
-- Streaming replies, with configurable thinking effort.
 - Rate limits, overloaded servers, timeouts, server errors and dropped
   connections are retried up to five times with exponential backoff (1 s
   to 16 s). A `Retry-After` of up to 60 s is honored; a longer one fails
@@ -194,26 +173,20 @@ no answer passes a rule nobody checked. The schema file is at most
   folder, or the current folder alone outside a repository. A symlinked
   `AGENTS.md` is followed. Each file is read up to 64 KiB, and all of
   them up to 256 KiB.
-- Skills: folders with a `SKILL.md` in `~/.mh/skills`. Only each skill's
-  name and description are in the system prompt; the model loads the rest
-  with the `skill` tool when a task needs it. See [Skills](#skills).
 - Any provider supported by `genai`: the model name picks it, such as
   `deepseek-chat`, `claude-sonnet-4-5` or `ollama::qwen2.5-coder`.
 
 ## Sessions
 
-- Sessions are saved as JSONL, one folder per working folder, in
-  `~/.mh/sessions`. They are appended to as they go, and rewritten without
-  the replaced messages on compaction (but the first, which names the
-  session), so long ones stay small enough to resume.
+- Sessions are saved as JSONL in `~/.mh/sessions`, one folder per working
+  folder, after each prompt, even a stopped one. A compaction rewrites
+  them without the messages it replaced, but the first, which names the
+  session.
 - `--continue` goes on with the latest session of the folder,
-  `--resume ID` with any of them, and `--resume` alone lets you pick it
-  in the terminal UI. A resumed session keeps its model and
-  thinking effort, unless `--model` or `--thinking` asks for another;
-  `MH_MODEL` applies to new sessions only.
-- `--fork` goes on in a copy of the session, so you can try another
-  direction: the session it copies stays as it was. Only the conversation
-  is copied, not the files.
+  `--resume ID` with any of them. A resumed session keeps its model and
+  thinking effort, unless `--model` or `--thinking` asks for another.
+- `--fork` goes on in a copy of the session, which stays as it was. Only
+  the conversation is copied, not the files.
 - `--no-session` reads and writes no session.
 - The conversation is compacted when the prompt tokens reach
   `auto_compact_tokens` (100K by default): the model sums it up, and the
@@ -228,18 +201,14 @@ no answer passes a rule nobody checked. The schema file is at most
 
 `read`, `write`, `edit`, `ls`, `find`, `grep`, `bash`, `todo`, `task`,
 `web_fetch`, `web_search` and `skill`, plus `ask_user` in the terminal
-UI. They run in the `mh` process, as
-you.
+UI. They run in the `mh` process, as you.
 
 - `read` hands PNG, JPEG, GIF and WebP images (up to 3.5 MB) to the model.
   They are not saved in the session.
 - `edit` applies changes atomically and returns the number of
-  replacements. Its diff is saved in the session, for the terminal UI to
-  show.
+  replacements.
 - `edit` and `write` refuse a file that changed since the model last read
-  or wrote it in this run, for example one you saved in your editor
-  meanwhile: the model has to read it again first, so your change is not
-  lost.
+  or wrote it in this run, so a change you made meanwhile is not lost.
 - `bash` returns cleaned output with a timeout and line limits. Its
   commands get a filtered environment, without your API keys: see
   [Environment of commands](configuration.md#environment-of-commands).
@@ -250,18 +219,15 @@ you.
   the matching files.
 - `todo` keeps the plan of a multi-step task.
 - `task` hands a part of the work, such as a wide search, to a subagent: a
-  conversation of its own with the same model and tools, starting from the
-  prompt the model writes. Only its answer comes back, so what it read
-  along the way does not fill the main conversation. Subagents start no
-  subagent, and have no `todo`. A task marked `read_only` only gets the
-  tools that change nothing (`read`, `ls`, `find`, `grep`, `web_fetch`,
-  `web_search`, `skill`); up to 4 of those asked together run at the same
-  time. Other tasks run one at a time.
+  conversation of its own with the same model and tools, but `task`,
+  `todo` and `ask_user`. Only its answer comes back. A task marked `read_only` only gets
+  the tools that change nothing (`read`, `ls`, `find`, `grep`,
+  `web_fetch`, `web_search`, `skill`); up to 4 of those asked together
+  run at the same time. Other tasks run one at a time.
 - `web_fetch` reads a web page as Markdown (or raw with `raw: true`),
   24 KiB at a time, from a page of at most 5 MiB. It reaches public
   addresses only, unless hosts are listed in `web_hosts`: then it reaches
-  only those and their subdomains, private addresses included. This
-  limits `web_fetch`, not the commands of `bash`.
+  only those and their subdomains, private addresses included.
 - `web_search` returns the titles, URLs and snippets of up to 10 results.
   It asks DuckDuckGo, or the SearXNG instance set with `searxng_url`.
 - `skill` returns the `SKILL.md` of a skill and its folder, up to 64 KiB.
@@ -376,13 +342,9 @@ mh "/review the last commit"
 git diff | mh /review
 ```
 
-The prompt is expanded before it is sent, so the conversation holds the
-full text.
-
 The name is up to 64 lowercase letters, digits and hyphens. Commands come
 only from `~/.mh/commands`, which you control: projects cannot bring their
-own, and neither the folder nor a command file may be a symlink: a
-symlink is skipped. The first 100 files by name, of at most 32 KiB, are
+own, and a symlink, the folder or a command file, is skipped. The first 100 files by name, of at most 32 KiB, are
 read; `mh` warns about a bad name or front matter, a file too large,
 and too many files. A custom command wins over a skill of the same
 name, with a warning on every run.

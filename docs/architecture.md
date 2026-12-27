@@ -64,18 +64,13 @@ symbolic link.
 ## Design choices
 
 - Simplicity and speed first: a feature has to be worth the code it
-  takes. The UI draws from the conversation it keeps, so the right pane
-  holds the history of the whole session, ready to scroll.
+  takes.
 - Linux only.
-- No sandbox: tools run as you, in the `mh` process. Commands get a
-  filtered environment, and `mh` is non-dumpable, so the API keys it
-  holds stay out of their reach.
+- No sandbox: tools run as you, in the `mh` process. The API keys it
+  holds stay out of reach of commands, see
+  [Environment of commands](configuration.md#environment-of-commands).
 - Tool results are bounded JSON, so one noisy command cannot flood the
   model context.
-- Sessions are JSONL files, one folder per working folder, appended to and
-  rewritten on compaction.
-- Few dependencies: small code of our own replaces `chrono`, `fnv`,
-  `scopeguard`, `thiserror`, `url` and `oauth2`, which harness depended
-  on, and `rustix` replaces `nix`. Some of them still come in through
-  other crates, such as `fnv` through `h2`. A crate already built for
-  another, as `aws-lc-rs` for rustls, is used before a new one.
+- Few dependencies: small code of our own comes before a crate, and a
+  crate already built for another, as `aws-lc-rs` for rustls, before a
+  new one.

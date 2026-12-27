@@ -6,24 +6,18 @@ exits.
 
 Its main features are simplicity and speed: little code, few
 dependencies, one process, and a UI that shows the work as it happens.
-The right pane of the UI holds the history of the whole session, every
-prompt with the tool calls it led to, which you scroll through and click
-to go back to any point of the conversation.
-
 It restarts [harness](https://github.com/acerv/kluis) without the sandbox:
-tools run as you, in the `mh` process. See the [plan](docs/plan.md) for
-what comes next.
+tools run as you, in the `mh` process.
 
-- A full-screen terminal UI: the conversation in Markdown, the tree of
-  the session, search, the mouse, and the dark or light colors of Tokyo
-  Night. See [Chat](docs/features.md#chat).
+- A full-screen terminal UI: the conversation on the left, and on the
+  right the history of the whole session, to click and go back to any
+  prompt or tool call. See [Chat](docs/features.md#chat).
 - The tools a coding agent needs: read, search and edit files, run
   commands, hand work to subagents, search the web and fetch pages. See
   [Tools](docs/features.md#tools).
 - Sessions you can continue, resume or fork, compacted as they grow.
 - Skills, bundled ones included, and custom commands.
-- One short config file, with options for the model and the thinking
-  effort.
+- One short config file.
 - Any provider supported by `genai`, plus a Claude subscription login.
 
 ## Install
@@ -84,8 +78,8 @@ non-dumpable. Files are another matter: a command can read
 - [Features](docs/features.md): chat, running a prompt, agent, sessions,
   tools, permissions, skills and commands
 - [Architecture](docs/architecture.md): crates and design choices
-- [Plan](docs/plan.md): what mini.harness keeps from harness, and what
-  comes next
+- [Plan](docs/plan.md): goals, what was dropped from harness, and what is
+  left
 
 ## License
 
