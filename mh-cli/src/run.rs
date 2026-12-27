@@ -124,10 +124,16 @@ pub fn main(tui: impl Interactive) -> ExitCode {
     match launch(Args::parse(), tui) {
         Ok(code) => code,
         Err(err) => {
-            eprintln!("error: {}", printable(&err.to_string()));
+            report(&err);
             ExitCode::FAILURE
         }
     }
+}
+
+/// Tell what stopped `mh`, unless the terminal is gone: `eprintln!` would
+/// panic.
+fn report(err: &Error) {
+    let _ = writeln!(io::stderr(), "error: {}", printable(&err.to_string()));
 }
 
 fn launch(args: Args, tui: impl Interactive) -> Result<ExitCode, Error> {
@@ -244,7 +250,7 @@ fn run_until_signal(
         return res;
     };
     if let Err(err) = res {
-        eprintln!("error: {}", printable(&err.to_string()));
+        report(&err);
     }
     // A read of standard input left waiting would never end.
     runtime.shutdown_background();

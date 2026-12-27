@@ -3,10 +3,10 @@
 
 //! The terminal in full screen, and its events.
 
-use std::io;
+use std::io::{self, IsTerminal};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::thread;
+use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
 use ratatui::DefaultTerminal;
@@ -83,8 +83,18 @@ impl Drop for Screen {
         );
         // The mouse moves on their way would go to the shell: the answer
         // of the terminal comes after them, and waiting for it reads them.
-        let _ = cursor::position();
-        ratatui::restore();
+        wait_reader(&thread::spawn(|| {
+            let _ = cursor::position();
+        }));
+        let _ = ratatui::try_restore();
+    }
+}
+
+/// Wait for `reader` to end, unless the terminal is gone: crossterm then
+/// never stops reading it, and the thread is left to end with the process.
+fn wait_reader(reader: &JoinHandle<()>) {
+    while !reader.is_finished() && io::stdout().is_terminal() {
+        thread::sleep(Duration::from_millis(1));
     }
 }
 
@@ -93,7 +103,7 @@ impl Drop for Screen {
 pub struct Events {
     rx: mpsc::UnboundedReceiver<io::Result<Event>>,
     stop: Arc<AtomicBool>,
-    reader: Option<thread::JoinHandle<()>>,
+    reader: JoinHandle<()>,
 }
 
 impl Events {
@@ -114,11 +124,7 @@ impl Events {
                 }
             }
         });
-        Self {
-            rx,
-            stop,
-            reader: Some(reader),
-        }
+        Self { rx, stop, reader }
     }
 
     /// The next event, or `None` once the terminal is gone.
@@ -135,8 +141,6 @@ impl Events {
 impl Drop for Events {
     fn drop(&mut self) {
         self.stop.store(true, Ordering::Relaxed);
-        if let Some(reader) = self.reader.take() {
-            let _ = reader.join();
-        }
+        wait_reader(&self.reader);
     }
 }
