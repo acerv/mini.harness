@@ -3,7 +3,7 @@
 
 //! Tests of text measured in columns.
 
-use mh_tui::text::{slice_cols, truncate, wrap};
+use mh_tui::text::{first_line, slice_cols, truncate, wrap};
 
 #[test]
 fn wrap_breaks_at_spaces() {
@@ -39,6 +39,13 @@ fn truncate_marks_the_cut() {
     assert_eq!(truncate("hello world", 8), "hello w…");
     assert_eq!(truncate("hello", 8), "hello");
     assert_eq!(truncate("日本語", 4), "日…");
+}
+
+#[test]
+fn first_line_marks_what_follows() {
+    assert_eq!(first_line("make", 8), "make");
+    assert_eq!(first_line("make\ntest", 8), "make …");
+    assert_eq!(first_line("make\ntest", 4), "mak…");
 }
 
 #[test]

@@ -14,7 +14,7 @@ use unicode_width::UnicodeWidthStr;
 use mh_core::tools::{EDIT_TOOL, Todo, TodoStatus};
 
 use crate::model::{Conversation, Node, Output, Status, Step, Tool};
-use crate::text::truncate;
+use crate::text::{first_line, truncate};
 use crate::theme;
 
 /// Columns of the pane, its border included.
@@ -153,7 +153,7 @@ fn line(
     // The branch, then the label, a space and the mark.
     let room = width.saturating_sub(branch.width() + 1 + mark.width());
     let name = truncate(&name, room).into_owned();
-    let detail = truncate(&detail, room.saturating_sub(name.width() + 1)).into_owned();
+    let detail = first_line(&detail, room.saturating_sub(name.width() + 1)).into_owned();
     let used = name.width() + 1 + detail.width();
     Line::from(vec![
         Span::styled(branch, theme::MUTED),

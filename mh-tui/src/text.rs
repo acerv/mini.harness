@@ -94,6 +94,15 @@ pub fn truncate(text: &str, width: usize) -> Cow<'_, str> {
     Cow::Owned(out)
 }
 
+/// The first line of `text` in at most `width` columns, ending with `…`
+/// when there is more.
+pub fn first_line(text: &str, width: usize) -> Cow<'_, str> {
+    match text.split_once('\n') {
+        Some((line, _)) => Cow::Owned(truncate(&format!("{line} …"), width).into_owned()),
+        None => truncate(text, width),
+    }
+}
+
 /// The part of `text` between the columns `from` and `to`: a character
 /// counts when it starts in it.
 pub fn slice_cols(text: &str, from: usize, to: usize) -> &str {

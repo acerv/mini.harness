@@ -5,6 +5,7 @@
 //! first lines until it is expanded, and the thoughts of the model when
 //! asked for.
 
+use std::borrow::Cow;
 use std::collections::HashSet;
 use std::ops::RangeBounds;
 use std::time::Duration;
@@ -14,7 +15,7 @@ use ratatui::text::{Line, Span};
 
 use crate::markdown::{self, Hanging};
 use crate::model::{Block, Conversation, Node, Output, Status, Step, Thought, Tool};
-use crate::text::{Tokens, expand_tabs, wrap_spans};
+use crate::text::{Tokens, expand_tabs, first_line, wrap_spans};
 use crate::theme;
 
 /// Lines of a result shown until it is expanded.
@@ -93,6 +94,66 @@ pub fn rows(
     rows.rows
 }
 
+/// The line of a call.
+struct Header<'a> {
+    /// The mark of how it ended, and its name.
+    prefix: Vec<Span<'static>>,
+    /// What it works on.
+    detail: Cow<'a, str>,
+    /// How long it took.
+    suffix: Span<'static>,
+}
+
+impl<'a> Header<'a> {
+    fn new(
+        status: Status,
+        name: &str,
+        detail: &'a str,
+        elapsed: Duration,
+        indent: &'static str,
+        spinner: &str,
+    ) -> Self {
+        let (mark, style) = theme::mark(status, spinner);
+        let suffix = if status == Status::Interrupted {
+            " · interrupted".to_owned()
+        } else if status != Status::Running && elapsed >= MIN_SHOWN_ELAPSED {
+            format!(" · {}", format_elapsed(elapsed))
+        } else {
+            String::new()
+        };
+        Self {
+            prefix: vec![
+                Span::raw(indent),
+                Span::styled(mark, style),
+                Span::raw(" "),
+                Span::styled(name.to_owned(), theme::TOOL),
+                Span::raw(" "),
+            ],
+            detail: expand_tabs(detail),
+            suffix: Span::styled(suffix, theme::MUTED),
+        }
+    }
+
+    fn of(tool: &'a Tool, indent: &'static str, spinner: &str) -> Self {
+        let (name, detail) = (&tool.name, &tool.detail);
+        Self::new(tool.status, name, detail, tool.elapsed, indent, spinner)
+    }
+
+    /// What of its detail fits with the rest in a row of `width` columns.
+    fn cropped(&self, width: usize) -> Cow<'_, str> {
+        let rest = spans_width(&self.prefix) + self.suffix.width();
+        first_line(&self.detail, width.saturating_sub(rest))
+    }
+
+    fn fits(&self, width: usize) -> bool {
+        self.cropped(width) == self.detail
+    }
+}
+
+fn spans_width(spans: &[Span]) -> usize {
+    spans.iter().map(Span::width).sum()
+}
+
 struct Rows<'a> {
     rows: Vec<Row>,
     width: usize,
@@ -120,10 +181,9 @@ impl Rows<'_> {
         line_style: Style,
         block: Option<Block>,
     ) {
-        let indent: usize = prefix.iter().map(Span::width).sum();
         let line = Hanging {
+            hang: " ".repeat(spans_width(&prefix)),
             prefix,
-            hang: " ".repeat(indent),
             body: vec![Span::styled(expand_tabs(text).into_owned(), style)],
             style: line_style,
         };
@@ -133,8 +193,8 @@ impl Rows<'_> {
     /// The body of `line` after its prefix, in as many rows as it takes:
     /// the rows after the first start with its hang.
     fn hanging(&mut self, line: &Hanging, block: Option<Block>) {
-        let indent: usize = line.prefix.iter().map(Span::width).sum();
-        let rows = wrap_spans(&line.body, self.width.saturating_sub(indent));
+        let room = self.width.saturating_sub(spans_width(&line.prefix));
+        let rows = wrap_spans(&line.body, room);
         for (i, row) in rows.into_iter().enumerate() {
             let mut spans = if i == 0 {
                 line.prefix.clone()
@@ -211,7 +271,9 @@ impl Rows<'_> {
                 let (name, detail) = step.label();
                 let elapsed = tools.iter().map(|t| t.elapsed).sum();
                 let block = (step.status() != Status::Running).then_some(block);
-                self.header(step.status(), &name, &detail, elapsed, "", block);
+                let status = step.status();
+                let header = Header::new(status, &name, &detail, elapsed, "", self.spinner);
+                self.header(&header, whole, block);
                 if let Some(group) = block.filter(|_| whole) {
                     for (i, tool) in tools.iter().enumerate() {
                         if i > 0 {
@@ -238,39 +300,39 @@ impl Rows<'_> {
         self.push(Line::default(), None);
     }
 
-    /// The call of `tool`, the calls of its subagent, and the start of its
-    /// result, or all of them when `id` is expanded; the last lines of its
-    /// output while it runs. A click on its rows goes to `id` when it can
-    /// expand, else to the group it is in, if any.
+    /// The start of the call of `tool`, of the calls of its subagent and
+    /// of its result, or all of them when `id` is expanded; the last lines
+    /// of its output while it runs. A click on its rows goes to `id` when
+    /// it can expand, else to the group it is in, if any.
     fn tool(&mut self, tool: &Tool, id: Block, group: Option<Block>, indent: &'static str) {
-        let block = if expandable(tool) { Some(id) } else { group };
-        self.header(
-            tool.status,
-            &tool.name,
-            &tool.detail,
-            tool.elapsed,
-            indent,
-            block,
-        );
-        let hidden = if self.expanded.contains(&id) {
+        let whole = self.expanded.contains(&id);
+        let header = Header::of(tool, indent, self.spinner);
+        let calls = tool.calls.iter();
+        let calls: Vec<Header> = calls
+            .map(|call| Header::of(call, INDENT, self.spinner))
+            .collect();
+        let fits = |header: &Header| header.fits(self.width);
+        let expands = has_more(tool) || !fits(&header) || !calls.iter().all(fits);
+        let block = if expands { Some(id) } else { group };
+        self.header(&header, whole, block);
+        let hidden = if whole {
             0
         } else {
-            tool.calls.len().saturating_sub(CROP_CALLS)
+            calls.len().saturating_sub(CROP_CALLS)
         };
         if hidden > 0 {
             let text = format!("{indent}{INDENT}… +{hidden} calls");
             self.push(Line::styled(text, theme::MUTED), block);
         }
-        for call in &tool.calls[hidden..] {
-            let (name, detail) = (&call.name, &call.detail);
-            self.header(call.status, name, detail, call.elapsed, INDENT, block);
+        for call in &calls[hidden..] {
+            self.header(call, whole, block);
         }
         let running = tool.status == Status::Running;
         let live = tool.live().map(|line| Output::Text(line.to_owned()));
         let lines: Vec<&Output> = tool.output.iter().chain(&live).collect();
         let shown = if running {
             &lines[lines.len().saturating_sub(CROP_LINES)..]
-        } else if self.expanded.contains(&id) {
+        } else if whole {
             &lines[..]
         } else {
             &lines[..lines.len().min(CROP_LINES)]
@@ -313,39 +375,35 @@ impl Rows<'_> {
         }
     }
 
-    /// The mark of how a call ended, its name, what it works on, and how
-    /// long it took, in one row.
-    fn header(
-        &mut self,
-        status: Status,
-        name: &str,
-        detail: &str,
-        elapsed: Duration,
-        indent: &'static str,
-        block: Option<Block>,
-    ) {
-        let (mark, style) = theme::mark(status, self.spinner);
-        let mut spans = vec![
-            Span::raw(indent),
-            Span::styled(mark, style),
-            Span::raw(" "),
-            Span::styled(name.to_owned(), theme::TOOL),
-            Span::raw(" "),
-            Span::styled(detail.to_owned(), theme::TOOL_ARG),
-        ];
-        if status == Status::Interrupted {
-            spans.push(Span::styled(" · interrupted", theme::MUTED));
-        } else if status != Status::Running && elapsed >= MIN_SHOWN_ELAPSED {
-            let text = format!(" · {}", format_elapsed(elapsed));
-            spans.push(Span::styled(text, theme::MUTED));
+    /// `header` in one row, or in as many as it takes if `whole`.
+    fn header(&mut self, header: &Header, whole: bool, block: Option<Block>) {
+        let detail = if whole {
+            Cow::Borrowed(header.detail.as_ref())
+        } else {
+            header.cropped(self.width)
+        };
+        let hang = " ".repeat(spans_width(&header.prefix));
+        let mut prefix = header.prefix.clone();
+        let mut lines = detail.split('\n').peekable();
+        while let Some(line) = lines.next() {
+            let mut body = vec![Span::styled(line.to_owned(), theme::TOOL_ARG)];
+            if lines.peek().is_none() {
+                body.push(header.suffix.clone());
+            }
+            let line = Hanging {
+                prefix: std::mem::replace(&mut prefix, vec![Span::raw(hang.clone())]),
+                hang: hang.clone(),
+                body,
+                style: Style::new(),
+            };
+            self.hanging(&line, block);
         }
-        self.push(Line::from(spans), block);
     }
 }
 
 /// Whether the result of `tool`, or the calls of its subagent, have more
 /// lines than show until it is expanded.
-pub fn expandable(tool: &Tool) -> bool {
+fn has_more(tool: &Tool) -> bool {
     tool.status != Status::Running
         && (tool.output.len() > CROP_LINES || tool.calls.len() > CROP_CALLS)
 }

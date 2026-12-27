@@ -14,7 +14,8 @@ use serde_json::Value;
 use crate::model::{Output, Status};
 use crate::text::expand_tabs;
 
-/// What a call of `name` with the arguments `args` works on.
+/// What a call of `name` with the arguments `args` works on, whole: a
+/// command or a prompt may take many lines.
 pub fn detail(name: &str, args: &Value) -> String {
     let text = |key| args[key].as_str().filter(|s| !s.is_empty());
     let offset = args["offset"].as_u64();
@@ -48,8 +49,7 @@ pub fn detail(name: &str, args: &Value) -> String {
         Value::Object(map) if map.is_empty() => String::new(),
         _ => args.to_string(),
     });
-    // One line: the rest shows once the call is expanded.
-    printable(detail.lines().next().unwrap_or_default()).into_owned()
+    printable(detail.trim()).into_owned()
 }
 
 /// How a call ended and what it shows, from the `content` its tool

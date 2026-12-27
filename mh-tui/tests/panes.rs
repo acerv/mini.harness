@@ -208,6 +208,35 @@ fn running_calls_show_their_last_lines() {
 }
 
 #[test]
+fn long_commands_show_whole_once_expanded() {
+    let mut c = Conversation::default();
+    c.start("do it");
+    let long = "word ".repeat(20);
+    let command = format!("cat <<E\n{long}\nE");
+    for (id, command) in [("a", long.as_str()), ("b", &command)] {
+        c.apply(Update::ToolCall {
+            id: id.to_owned(),
+            name: "bash".to_owned(),
+            args: json!({ "command": command }),
+        });
+    }
+    // Even while they run.
+    let shown = |expanded, step| rows_of(&rows(&c, &expanded), block(step, None));
+    let cropped = shown(HashSet::new(), 0);
+    assert_eq!(cropped.len(), 1);
+    assert!(cropped[0].starts_with("* bash word") && cropped[0].ends_with('…'));
+    assert_eq!(shown(HashSet::new(), 1), ["* bash cat <<E …"]);
+
+    let whole = shown(HashSet::from([block(0, None)]), 0);
+    assert!(whole.iter().all(|r| r.width() <= usize::from(WIDTH)));
+    assert_eq!(whole.concat().matches("word").count(), 20);
+    let whole = shown(HashSet::from([block(1, None)]), 1);
+    assert_eq!(whole[0], "* bash cat <<E");
+    assert!(whole[1].starts_with("       word"));
+    assert_eq!(whole.last().unwrap(), "       E");
+}
+
+#[test]
 fn nodes_start_where_the_tree_goes() {
     let mut c = with_calls(&[("bash", lines(2))]);
     c.apply(Update::Text("hello".to_owned()));

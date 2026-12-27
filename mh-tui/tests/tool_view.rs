@@ -29,7 +29,7 @@ fn details_name_what_a_call_works_on() {
     assert_eq!(detail("ls", &json!({})), ".");
     assert_eq!(
         detail("bash", &json!({ "command": "make\nmake install" })),
-        "make"
+        "make\nmake install"
     );
     assert_eq!(detail("todo", &json!({})), "");
     assert_eq!(detail("todo", &json!({ "todos": [{}, {}] })), "2 items");
