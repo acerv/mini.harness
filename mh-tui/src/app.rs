@@ -843,6 +843,10 @@ impl App {
     pub fn handle(&mut self, event: Event) -> Action {
         let action = self.event(event);
         self.completion.update(self.input.text());
+        // The arrows go on in the history, not in a list over it.
+        if self.input.in_history() {
+            self.completion.dismiss();
+        }
         action
     }
 

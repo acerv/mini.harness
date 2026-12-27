@@ -36,6 +36,11 @@ impl Input {
         &self.buf
     }
 
+    /// Whether the text is a prompt sent before, not edited since.
+    pub fn in_history(&self) -> bool {
+        self.history_idx.is_some()
+    }
+
     /// Replace the text with `text`, the cursor at its end.
     pub fn set_text(&mut self, text: &str) {
         self.buf.clear();

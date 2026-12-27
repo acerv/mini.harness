@@ -58,7 +58,8 @@ show it in the conversation.
   the next request to the model. What has not joined when the prompt ends
   goes back to the prompt.
 - `/` lists the [commands](#commands), then the custom commands and the
-  skills, as `@` lists the files.
+  skills, as `@` lists the files. A prompt brought back with Up or Down
+  opens no list until you edit it.
 - `@` lists the files of the folder that match what follows, but the
   ones git ignores and the hidden ones: the arrows pick one, Tab or Enter
   puts it in the prompt, Esc closes the list. The files a prompt names

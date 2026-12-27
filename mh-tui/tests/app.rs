@@ -743,6 +743,33 @@ fn a_slash_completes_the_commands_and_their_arguments() {
 }
 
 #[test]
+fn a_command_of_the_history_does_not_hold_the_arrows() {
+    let mut screen = Screen::new();
+    for text in ["first", "/model", "last"] {
+        screen.typed(text);
+        screen.key(KeyCode::Enter, KeyModifiers::NONE);
+    }
+    let shows = |screen: &Screen, text: &str| screen.screen().contains(&format!("❯ {text} "));
+    let list = "/model [name]";
+    for (key, text) in [
+        (KeyCode::Up, "last"),
+        (KeyCode::Up, "/model"),
+        (KeyCode::Up, "first"),
+        (KeyCode::Down, "/model"),
+        (KeyCode::Down, "last"),
+        (KeyCode::Up, "/model"),
+    ] {
+        screen.key(key, KeyModifiers::NONE);
+        assert!(shows(&screen, text), "{text}");
+        assert!(!screen.screen().contains(list));
+    }
+
+    // Editing it completes it again.
+    screen.key(KeyCode::Backspace, KeyModifiers::NONE);
+    assert!(screen.screen().contains(list));
+}
+
+#[test]
 fn a_slash_completes_the_custom_commands_and_the_skills() {
     let mut screen = Screen::new();
     let command = Command {
