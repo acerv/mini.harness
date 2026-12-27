@@ -33,21 +33,27 @@ const MAX_TOTAL_AGENTS_BYTES: usize = 256 * 1024;
 ///    (inclusive), or only `cwd/AGENTS.md` when `cwd` is not inside a git
 ///    repository.
 ///
-/// Duplicate paths (e.g. when `cwd` is the global folder, or a file is a
-/// symlink to another) are omitted while preserving order.
+/// A file may be a symlink, but one of the project must stay in it: a
+/// project is writable by the model, which could otherwise link to a file
+/// it can not read itself. Duplicate paths (e.g. when `cwd` is the global
+/// folder, or a file is a symlink to another) are omitted while preserving
+/// order.
 pub fn find_agents_files(cwd: &Path, global: Option<&Path>) -> Vec<PathBuf> {
-    let mut out = Vec::new();
+    let dirs = project_dirs(cwd);
+    let root = dirs[0].canonicalize().ok();
+    let in_project = |path: &PathBuf| root.as_ref().is_some_and(|root| path.starts_with(root));
+    let project = dirs
+        .iter()
+        .filter_map(|dir| resolve_file(&dir.join(AGENTS_FILE)))
+        .filter(in_project);
+
     let mut seen = HashSet::new();
-
-    if let Some(path) = global {
-        push_if_file(path.to_owned(), &mut seen, &mut out);
-    }
-
-    for dir in project_dirs(cwd) {
-        push_if_file(dir.join(AGENTS_FILE), &mut seen, &mut out);
-    }
-
-    out
+    global
+        .and_then(resolve_file)
+        .into_iter()
+        .chain(project)
+        .filter(|path| seen.insert(path.clone()))
+        .collect()
 }
 
 /// The folders from the enclosing git repository root down to `cwd`
@@ -168,13 +174,8 @@ pub fn system_prompt(cwd: &Path, agents_files: &[PathBuf], skills: &[Skill]) -> 
     prompt
 }
 
-/// Add the file `path` leads to when it is a regular file, resolved, as
-/// [`read_capped`] follows no symlink.
-fn push_if_file(path: PathBuf, seen: &mut HashSet<PathBuf>, out: &mut Vec<PathBuf>) {
-    let Ok(path) = std::fs::canonicalize(path) else {
-        return;
-    };
-    if path.is_file() && seen.insert(path.clone()) {
-        out.push(path);
-    }
+/// The regular file `path` leads to, if any, resolved, as [`read_capped`]
+/// follows no symlink.
+fn resolve_file(path: &Path) -> Option<PathBuf> {
+    path.canonicalize().ok().filter(|path| path.is_file())
 }

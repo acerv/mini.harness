@@ -806,6 +806,25 @@ fn symlinked_project_agents_file_is_followed() {
 }
 
 #[test]
+fn project_agents_file_leading_out_of_the_project_is_skipped() {
+    let tmp = tempfile::tempdir().unwrap();
+    let secret = tmp.path().join("auth.toml");
+    std::fs::write(&secret, "key").unwrap();
+    let repo = tmp.path().join("repo");
+    let sub = repo.join("sub");
+    std::fs::create_dir_all(repo.join(".git")).unwrap();
+    std::fs::create_dir(&sub).unwrap();
+    std::os::unix::fs::symlink(&secret, repo.join(AGENTS_FILE)).unwrap();
+    // Up to the repository root is still in the project.
+    let rules = repo.join("rules.md");
+    std::fs::write(&rules, "project rules").unwrap();
+    std::os::unix::fs::symlink("../rules.md", sub.join(AGENTS_FILE)).unwrap();
+
+    let found = find_agents_files(&sub, None);
+    assert_eq!(found, [rules.canonicalize().unwrap()]);
+}
+
+#[test]
 fn symlinked_global_agents_file_is_followed() {
     let tmp = tempfile::tempdir().unwrap();
     let rules = tmp.path().join("rules.md");

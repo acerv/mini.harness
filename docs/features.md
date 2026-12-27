@@ -174,8 +174,8 @@ no answer passes a rule nobody checked. The schema file is at most
 - `AGENTS.md` instructions are loaded from `~/.mh/AGENTS.md`, then from
   every folder from the root of the git repository down to the current
   folder, or the current folder alone outside a repository. A symlinked
-  `AGENTS.md` is followed. Each file is read up to 64 KiB, and all of
-  them up to 256 KiB.
+  `AGENTS.md` is followed, but one of the project only to a file in the
+  project. Each file is read up to 64 KiB, and all of them up to 256 KiB.
 - Any provider supported by `genai`: the model name picks it, such as
   `deepseek-chat`, `claude-sonnet-4-5` or `ollama::qwen2.5-coder`.
 
