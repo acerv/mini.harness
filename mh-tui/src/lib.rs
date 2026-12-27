@@ -37,7 +37,7 @@ use mh_core::tools::Question;
 use mh_core::{Error, Steering};
 use ratatui::crossterm::event::Event;
 use tokio::sync::mpsc;
-use tokio::time::{MissedTickBehavior, interval};
+use tokio::time::{MissedTickBehavior, interval, sleep};
 
 use app::{Action, App, StatusInfo};
 use chat::Chat;
@@ -120,9 +120,12 @@ pub async fn run(setup: Setup, signals: Signals) -> Result<ExitCode, Error> {
     }
     loop {
         ui.draw()?;
+        let message_left = ui.app.message_left();
         let action = tokio::select! {
             _ = chat.signals.recv() => Action::Quit,
             event = ui.events.next() => ui.handle(event)?,
+            // Draw again without the message.
+            _ = sleep(message_left.unwrap_or_default()), if message_left.is_some() => Action::None,
         };
         let quit = match action {
             Action::Submit(text) => chat.prompt(&mut ui, &text).await?,
@@ -145,7 +148,7 @@ pub async fn run(setup: Setup, signals: Signals) -> Result<ExitCode, Error> {
                 false
             }
             Action::Quit => true,
-            Action::None => false,
+            Action::Copy(_) | Action::None => false,
         };
         if quit {
             break;
@@ -190,8 +193,8 @@ impl Ui {
     }
 
     /// What the user asks with `event` and the ones already waiting after
-    /// it, up to the first that asks for more than a draw. A terminal that
-    /// is gone asks to quit.
+    /// it, up to the first that asks for more than a draw or a copy, which
+    /// is done here. A terminal that is gone asks to quit.
     fn handle(&mut self, event: Option<std::io::Result<Event>>) -> Result<Action, Error> {
         let mut event = event;
         loop {
@@ -199,8 +202,11 @@ impl Ui {
                 Some(event) => self.app.handle(event?),
                 None => Action::Quit,
             };
-            if action != Action::None {
-                return Ok(action);
+            match action {
+                Action::None => {}
+                // Copying is best effort: the terminal may not take it.
+                Action::Copy(text) => drop(clipboard::copy(&text)),
+                action => return Ok(action),
             }
             match self.events.try_next() {
                 Some(next) => event = Some(next),
@@ -250,7 +256,11 @@ impl Ui {
                             question.answer(answer);
                         }
                     }
-                    Action::Shell(_) | Action::Slash(_) | Action::PasteImage | Action::None => {}
+                    Action::Shell(_)
+                    | Action::Slash(_)
+                    | Action::PasteImage
+                    | Action::Copy(_)
+                    | Action::None => {}
                 },
                 Some(update) = updates.recv() => apply_all(update, &mut updates, &mut self.app),
                 // After the updates, so that its call shows first.

@@ -20,7 +20,6 @@ use ratatui::text::Line;
 use unicode_width::UnicodeWidthStr;
 
 use crate::ask::Ask;
-use crate::clipboard;
 use crate::complete::Completion;
 use crate::footer::{self, Activity, Footer, SPINNER};
 use crate::history::History;
@@ -48,6 +47,9 @@ const TITLE: &str = "mh";
 /// How long a prompt runs before its end, or a question, rings the bell.
 const LONG_PROMPT: Duration = Duration::from_secs(10);
 
+/// How long the message telling of a copy shows.
+const COPIED_TIME: Duration = Duration::from_millis(1500);
+
 /// What the user asked for.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Action {
@@ -60,6 +62,8 @@ pub enum Action {
     Slash(SlashCommand),
     /// Paste the image of the clipboard in the prompt.
     PasteImage,
+    /// Copy this text to the clipboard.
+    Copy(String),
     /// Answer the question of the agent with this.
     Answer(String),
     /// Stop the prompt that runs.
@@ -188,6 +192,8 @@ pub struct App {
     /// Where a drag started, and where it is.
     drag: Option<(Cell, Cell)>,
     selection: Option<(Cell, Cell)>,
+    /// What the status line tells after the context, and until when.
+    message: Option<(&'static str, Instant)>,
     started: Instant,
     folder: String,
     /// What the last draw showed, for the mouse.
@@ -244,6 +250,7 @@ impl App {
             jumped: None,
             drag: None,
             selection: None,
+            message: None,
             started: Instant::now(),
             folder: footer::folder(),
             left: Rect::default(),
@@ -486,6 +493,17 @@ impl App {
         self.conversation.notice(text);
     }
 
+    /// Tell `text` in the status line for `time`.
+    pub fn show_message(&mut self, text: &'static str, time: Duration) {
+        self.message = Some((text, Instant::now() + time));
+    }
+
+    /// How long the message still shows, if there is one.
+    pub fn message_left(&self) -> Option<Duration> {
+        let (_, until) = self.message?;
+        Some(until.saturating_duration_since(Instant::now()))
+    }
+
     /// The turns from now on are of a copy of the session `from`.
     pub fn fork(&mut self, from: &str) {
         self.conversation.fork(from);
@@ -570,11 +588,15 @@ impl App {
             context: self.status.context,
             compact_at: self.status.compact_at,
             folder: &self.folder,
+            message: self.message.map(|(text, _)| text),
         }
     }
 
     pub fn draw(&mut self, frame: &mut Frame) {
         use Constraint::{Fill, Length};
+        if self.message_left() == Some(Duration::ZERO) {
+            self.message = None;
+        }
         // A narrow terminal leaves the whole width to the conversation.
         let wide = frame.area().width >= tree::MIN_SCREEN_WIDTH;
         let side = if wide { tree::WIDTH } else { 0 };
@@ -827,10 +849,7 @@ impl App {
     fn event(&mut self, event: Event) -> Action {
         match event {
             Event::Key(key) if key.kind == KeyEventKind::Press => self.key(key),
-            Event::Mouse(mouse) => {
-                self.mouse(mouse);
-                Action::None
-            }
+            Event::Mouse(mouse) => self.mouse(mouse),
             Event::Paste(text) => {
                 if let Some(picker) = &mut self.picker {
                     picker.paste(&text);
@@ -847,6 +866,15 @@ impl App {
     }
 
     fn key(&mut self, key: KeyEvent) -> Action {
+        let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
+        // Before all that Ctrl-C stops, clears or closes.
+        if ctrl
+            && key.code == KeyCode::Char('c')
+            && let Some(text) = self.take_selection()
+        {
+            self.show_message("copied", COPIED_TIME);
+            return Action::Copy(text);
+        }
         if let Some(picker) = &mut self.picker {
             return match picker.key(key) {
                 Some(Outcome::Run(command)) => {
@@ -866,7 +894,6 @@ impl App {
         if self.focus == Focus::Prompt && self.ask.is_none() && self.completion_key(key) {
             return Action::None;
         }
-        let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
         let page = usize::from(self.left.height.saturating_sub(2)).max(1);
         match key.code {
             KeyCode::Char('c') if ctrl && self.busy.is_some() => return Action::Cancel,
@@ -1075,7 +1102,7 @@ impl App {
         }
     }
 
-    fn mouse(&mut self, mouse: MouseEvent) {
+    fn mouse(&mut self, mouse: MouseEvent) -> Action {
         let pos = Position::new(mouse.column, mouse.row);
         match mouse.kind {
             MouseEventKind::Moved => self.hover = self.block_at(pos),
@@ -1111,13 +1138,13 @@ impl App {
                 Some((from, to)) if from == to => self.click_transcript(from.0),
                 Some(drag) => {
                     self.selection = Some(drag);
-                    // Copying is best effort: the terminal may not take it.
-                    let _ = clipboard::copy(&self.selected_text());
+                    return Action::Copy(self.selected_text());
                 }
                 None => {}
             },
             _ => {}
         }
+        Action::None
     }
 
     /// The block of the transcript row at `pos`.
@@ -1234,6 +1261,13 @@ impl App {
             .map(|(i, cols)| slice_cols(&self.rows[i].text(), cols.start, cols.end).to_owned())
             .collect();
         lines.join("\n")
+    }
+
+    /// Clear the selection, and return its text unless it is blank.
+    fn take_selection(&mut self) -> Option<String> {
+        let text = self.selected_text();
+        self.selection = None;
+        (!text.trim().is_empty()).then_some(text)
     }
 }
 

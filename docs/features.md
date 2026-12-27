@@ -88,7 +88,10 @@ show it in the conversation.
   approval (the `ask` permission), shows over the prompt with its
   answers: pick one with the arrows and Enter, or type another.
 - A drag selects text and copies it to the clipboard through the
-  terminal (OSC 52). Shift and a drag uses the selection of the terminal.
+  terminal (OSC 52). Ctrl-C copies the selection again and clears it, and
+  the status line tells `copied` after the context for 1.5 seconds; it
+  stops or clears the prompt only when nothing is selected. Shift and a
+  drag uses the selection of the terminal.
 - The session is saved after each prompt, even a stopped one.
 
 ### Commands

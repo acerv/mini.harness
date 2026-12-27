@@ -132,13 +132,13 @@ impl Screen {
         action
     }
 
-    fn mouse(&mut self, kind: MouseEventKind, pos: Position) {
+    fn mouse(&mut self, kind: MouseEventKind, pos: Position) -> Action {
         self.handle(Event::Mouse(MouseEvent {
             kind,
             column: pos.x,
             row: pos.y,
             modifiers: KeyModifiers::NONE,
-        }));
+        }))
     }
 
     fn click(&mut self, pos: Position) {
@@ -291,6 +291,43 @@ fn a_drag_selects_text() {
     assert!(selected(end - 1, from.y));
     assert!(!selected(end, from.y));
     assert!(!selected(from.x, from.y + 1));
+}
+
+#[test]
+fn ctrl_c_copies_the_selection_and_clears_it() {
+    let mut screen = Screen::new();
+    screen.typed("draft");
+    screen.app.start_prompt("go");
+    screen.draw();
+    screen.top();
+    let from = Position::new(screen.app.left().x, screen.find("Let me check").y);
+    let to = Position::new(from.x + 5, from.y);
+    let copy = Action::Copy("Let me".to_owned());
+    screen.mouse(MouseEventKind::Down(MouseButton::Left), from);
+    screen.mouse(MouseEventKind::Drag(MouseButton::Left), to);
+    let up = screen.mouse(MouseEventKind::Up(MouseButton::Left), to);
+    assert_eq!(up, copy);
+    assert!(!screen.screen().contains("context · copied"));
+
+    // The prompt that runs goes on, and the draft stays.
+    assert_eq!(screen.ctrl('c'), copy);
+    assert_eq!(screen.app.selected_text(), "");
+    assert!(screen.screen().contains("context · copied"));
+    assert!(screen.screen().contains("❯ draft"));
+    assert_eq!(screen.ctrl('c'), Action::Cancel);
+}
+
+#[test]
+fn a_message_goes_away() {
+    let mut screen = Screen::new();
+    screen.app.show_message("done", Duration::from_secs(60));
+    screen.draw();
+    assert!(screen.screen().contains("context · done"));
+    assert!(screen.app.message_left().is_some());
+    screen.app.show_message("done", Duration::ZERO);
+    screen.draw();
+    assert!(!screen.screen().contains("context · done"));
+    assert_eq!(screen.app.message_left(), None);
 }
 
 #[test]

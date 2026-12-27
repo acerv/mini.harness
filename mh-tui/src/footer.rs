@@ -96,6 +96,8 @@ pub struct Footer<'a> {
     pub compact_at: Option<u64>,
     /// The working folder, at the right of the status line when idle.
     pub folder: &'a str,
+    /// What the status line tells for a while after the context.
+    pub message: Option<&'static str>,
 }
 
 impl Footer<'_> {
@@ -283,8 +285,8 @@ impl Footer<'_> {
         }
     }
 
-    /// The model, its effort and the context on the left; on the right the
-    /// keys while busy, else the folder, as much as fits.
+    /// The model, its effort, the context and the message on the left; on
+    /// the right the keys while busy, else the folder, as much as fits.
     fn status_line(&self, width: usize) -> Line<'static> {
         let mut left = vec![Span::raw(format!("{} ", self.model))];
         left.extend(effort_spans(self.thinking));
@@ -299,6 +301,10 @@ impl Footer<'_> {
             text,
             if near { theme::WARN } else { theme::MUTED },
         ));
+        if let Some(message) = self.message {
+            left.push(Span::styled(" · ", theme::MUTED));
+            left.push(Span::styled(message, theme::ACCENT));
+        }
         let found = self.search.map(Search::status);
         let mut right = match (&found, self.activity) {
             (Some(found), _) => vec![found.as_str(), "↑↓ to move", "esc to close"],

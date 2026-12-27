@@ -200,7 +200,7 @@ pub fn help_text() -> String {
          \x20 Ctrl-F              search the conversation\n\
          \x20 PageUp/PageDown     scroll\n\
          \x20 Esc                 stop the prompt\n\
-         \x20 Ctrl-C              stop the prompt, or clear it\n\
+         \x20 Ctrl-C              copy the selection, stop the prompt, or clear it\n\
          \x20 Ctrl-D              quit",
     );
     out
