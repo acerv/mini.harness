@@ -410,7 +410,7 @@ impl Chat {
     }
 
     /// The last text of the model, unless blank.
-    pub fn last_answer(&self) -> Option<String> {
+    fn last_answer(&self) -> Option<String> {
         let history = self.agent.history().iter().rev();
         history
             .filter(|message| message.role == ChatRole::Assistant)
