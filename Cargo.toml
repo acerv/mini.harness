@@ -17,6 +17,7 @@ authors = ["Andrea Cervesato <andrea.cervesato@linux.dev>"]
 [workspace.dependencies]
 mh-cli = { path = "mh-cli" }
 mh-core = { path = "mh-core" }
+mh-sandbox = { path = "mh-sandbox" }
 mh-tools = { path = "mh-tools" }
 
 genai = "0.7.5"

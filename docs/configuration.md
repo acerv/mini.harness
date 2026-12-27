@@ -17,10 +17,15 @@ theme = "light"
 
 [permissions]
 deny = ["web_search"]
+
+[sandbox]
+read = ["~/.gitconfig", "~/.rustup"]
+write = ["~/.cache/ccache"]
+network = true
 ```
 
-An unknown key, an empty model, or an unknown tool in `[permissions]` is
-an error, so a typo does not go unnoticed.
+An unknown key, an empty model, an unknown tool in `[permissions]`, or a
+relative path in `[sandbox]` is an error, so a typo does not go unnoticed.
 
 Only the model and the thinking effort have options too. For the rest,
 give another file with `--config`:
@@ -44,10 +49,67 @@ mh --config ~/.mh/review.toml "review the last commit"
 | `permissions.allow`           | Tools that run without asking, which every tool does unless `ask` or `deny` lists it           | all tools       |
 | `permissions.ask`             | Tools that wait for an approval; not offered without a terminal UI                             | none            |
 | `permissions.deny`            | Tools the model does not get                                                                   | none            |
+| `sandbox.read`                | With `--sandbox`, paths the tools also read and run, see [Sandbox](#sandbox)                   | none            |
+| `sandbox.write`               | With `--sandbox`, paths the tools also change; they must exist                                 | none            |
+| `sandbox.network`             | With `--sandbox`, let commands use the network                                                 | `false`         |
 
 See [Permissions](features.md#permissions) for `*` and for a tool in
 several lists. `web_hosts` limits `web_fetch` only, not `web_search` nor
 the commands of `bash`.
+
+## Sandbox
+
+`mh --sandbox` starts a second `mh`, which confines itself to the project
+and runs the tools: `read`, `write`, `edit`, `ls`, `find`, `grep` and
+`bash`, as well as the commands you run with `!` and the files you mention
+with `@`. The project is the repository that holds the working folder, or
+the working folder when there is none. There:
+
+- The tools change only the project, and in its `.git` neither the hooks
+  nor the config, which can make `git` run commands.
+- They read the system, such as `/usr` and `/etc`, and the skills in
+  `~/.mh/skills`. The rest of the home is missing, and what they write
+  there or in `/tmp` is lost at the end.
+- Commands have no network.
+
+The `[sandbox]` section opens more. For Rust projects and commits, this
+lets `cargo` build offline and `git` know who you are:
+
+```toml
+[sandbox]
+read = [
+  "~/.gitconfig",
+  "~/.rustup",
+  "~/.cargo/bin",
+  "~/.cargo/registry",
+  "~/.cargo/git",
+]
+```
+
+Paths start with `/` or `~/`. Name only what is needed: all of `~/.cargo`
+could include the tokens in its `credentials.toml`. A missing path is
+skipped in `read`, and an error in `write`.
+
+The model, the web tools, skills, sessions and `/undo` stay in the first
+`mh`, out of the sandbox and with the API keys. `mh` stops when the
+sandbox cannot be set up, and never runs the tools without it instead.
+This happens when:
+
+- The kernel is older than Linux 6.12, or the system does not let users
+  create namespaces.
+- The project is a git worktree or a submodule, whose repository is
+  elsewhere.
+- The project, or a path of `[sandbox]`, holds `~/.mh` or its keys, as
+  your home does.
+
+What it does not stop:
+
+- What the model leaves in the project runs as you when you build, test or
+  commit out of the sandbox, so review it first.
+- `web_fetch` and `web_search` can send out what the model read. Put them
+  in `ask` or `deny` of `[permissions]` to prevent it.
+- Commands can see that a path exists and the command lines of your other
+  processes, and use up memory and disk.
 
 ## Command-line options
 
@@ -61,6 +123,7 @@ the commands of `bash`.
 | `--fork`                                | With `--continue` or `--resume`, go on in a copy of the session and leave the session as it is  |
 | `--no-session`                          | Do not read or write session files                                                              |
 | `--config PATH`                         | Config file to read; unlike the default one, it must exist                                      |
+| `--sandbox`                             | Run the tools in a [sandbox](#sandbox): they change only the project, offline                   |
 | `--output-schema FILE`                  | Make the answer a JSON value matching the JSON Schema in this file, see [features](features.md) |
 | `--login PROVIDER`, `--logout PROVIDER` | Log in to or out of a subscription (`anthropic`), then exit                                     |
 | `--install-skills`                      | Install the bundled skills in `~/.mh/skills`, or update the ones you did not change, then exit  |
@@ -87,7 +150,7 @@ cannot read its memory through `/proc` or `ptrace`, where the keys and
 tokens it loaded live.
 
 This does not hide files: a command can read `~/.mh/auth.toml` and
-`~/.mh/oauth.toml` as you can.
+`~/.mh/oauth.toml` as you can, unless it runs in the [sandbox](#sandbox).
 
 ## API keys
 

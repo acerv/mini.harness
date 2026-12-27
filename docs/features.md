@@ -204,7 +204,9 @@ no answer passes a rule nobody checked. The schema file is at most
 
 `read`, `write`, `edit`, `ls`, `find`, `grep`, `bash`, `todo`, `task`,
 `web_fetch`, `web_search` and `skill`, plus `ask_user` in the terminal
-UI. They run in the `mh` process, as you.
+UI. They run in the `mh` process, as you; with `--sandbox`, those that use
+files and run commands are confined to the project, see
+[Sandbox](configuration.md#sandbox).
 
 - `read` hands PNG, JPEG, GIF and WebP images (up to 3.5 MB) to the model.
   They are not saved in the session.
@@ -262,8 +264,8 @@ several lists follows `allow`, then `deny`, so `deny = ["*"]` with
 an error. For other permissions in one run, such as a script that must not
 run commands, give another file with `--config`.
 
-This is a convenience, not a boundary: `mh` has no sandbox, and a command
-the model runs can do what you can.
+This is a convenience, not a boundary: a command the model runs can do
+what you can, unless it runs in the [sandbox](configuration.md#sandbox).
 
 ## Skills
 

@@ -18,6 +18,7 @@ mod session;
 mod signals;
 mod stats;
 mod text;
+mod worker;
 
 pub use protect::{command_env, protect_self};
 pub use run::{Interactive, Setup, main};

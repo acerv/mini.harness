@@ -8,7 +8,7 @@ pub use mh_tools::{
     GREP_TOOL, Image, LS_TOOL, MAX_IMAGE_BYTES, OutputFiles, PreExec, READ_TOOL, ReadOutput,
     TODO_TOOL, Todo, TodoOutput, TodoStatus, TodoTool, ToolContext, ToolDetails, ToolError,
     WRITE_TOOL, WorkerConfig, count_lines, definitions, diff_lines, error_json, execute,
-    execute_streaming, is_read_only, run, run_with,
+    execute_streaming, is_read_only, run, run_with, run_worker,
 };
 
 use genai::chat::{ToolCall, ToolResponse};

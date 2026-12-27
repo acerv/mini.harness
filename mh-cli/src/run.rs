@@ -8,15 +8,17 @@
 //! ```sh
 //! mh "fix the typo in README.md"
 //! git diff | mh "review this"
+//! mh --sandbox                     # the tools change only this project
 //! mh --login anthropic             # use a Claude Pro/Max subscription
 //! ```
 //!
 //! genai picks the provider from the model name and reads the matching API
 //! key, e.g. `DEEPSEEK_API_KEY`. Settings may also come from a config file
-//! (see `config.rs`). The tools run in this process, as the user; their
-//! commands get none of its API keys.
+//! (see `config.rs`). The tools run in this process, as the user, or in a
+//! sandbox (see `worker.rs`); their commands get none of its API keys.
 
 use crate::config::{self, Config, GenericConfig};
+use crate::worker::{ToolWorker, executor, sandbox_notice};
 
 use std::collections::HashMap;
 use std::io::{self, IsTerminal, Read, Write};
@@ -25,14 +27,14 @@ use std::process::ExitCode;
 use std::sync::Arc;
 
 use crate::{
-    PromptSaver, PromptStats, Session, Signals, TRUNCATED_NOTICE, command_env, out, outln,
-    printable, protect_self, pruned_notice, retry_notice, summary,
+    PromptSaver, PromptStats, Session, Signals, TRUNCATED_NOTICE, out, outln, printable,
+    protect_self, pruned_notice, retry_notice, summary,
 };
 use clap::Parser;
 use genai::adapter::AdapterKind;
 use genai::chat::ChatMessage;
 use mh_core::oauth::{OAuthProvider, OAuthStore};
-use mh_core::tools::{Diff, Engine, OutputFiles, Searcher, ToolContext, WebClient};
+use mh_core::tools::{Diff, Engine, Searcher, WebClient};
 use mh_core::{
     Agent, AuthConfig, Command, CredentialSource, Error, Event, Installed, OutputSchema,
     SessionData, SessionStore, Skill, Skills, Thinking, TokenUsage,
@@ -92,6 +94,10 @@ struct Args {
     #[arg(long, env = config::ENV, value_name = "PATH")]
     config: Option<PathBuf>,
 
+    /// Run the tools in a sandbox: they change only the project, offline
+    #[arg(long)]
+    sandbox: bool,
+
     /// Log in to a subscription (anthropic), then exit
     #[arg(long, value_name = "PROVIDER", conflicts_with_all = ["logout", "prompt"])]
     login: Option<OAuthProvider>,
@@ -108,6 +114,10 @@ struct Args {
     #[arg(long, value_name = "FILE")]
     output_schema: Option<PathBuf>,
 
+    /// Run the tools of the `mh` that started this one
+    #[arg(long, hide = true)]
+    tool_worker: Option<ToolWorker>,
+
     /// Prompt to run; standard input is appended
     prompt: Vec<String>,
 }
@@ -121,7 +131,11 @@ impl<F: AsyncFnOnce(Setup, Signals) -> Result<ExitCode, Error>> Interactive for 
 /// Run `mh` from its command line, handing the agent to `tui` when there
 /// is no prompt to run alone.
 pub fn main(tui: impl Interactive) -> ExitCode {
-    match launch(Args::parse(), tui) {
+    let args = Args::parse();
+    if let Some(worker) = &args.tool_worker {
+        return worker.main();
+    }
+    match launch(args, tui) {
         Ok(code) => code,
         Err(err) => {
             report(&err);
@@ -142,9 +156,7 @@ fn launch(args: Args, tui: impl Interactive) -> Result<ExitCode, Error> {
     if args.install_skills {
         return install_skills();
     }
-    let runtime = tokio::runtime::Builder::new_multi_thread()
-        .enable_all()
-        .build()?;
+    let runtime = Runtime::new()?;
     if let Some(provider) = args.login {
         runtime.block_on(login(provider))?;
     } else if let Some(provider) = args.logout {
@@ -369,7 +381,10 @@ fn setup(args: &Args, config: &Config, cwd: &Path, interactive: bool) -> Result<
     skills
         .warnings
         .extend(clash_warnings(&commands.commands, &skills.skills));
-    let system = mh_core::system_prompt(cwd, &agents, &skills.skills);
+    let mut system = mh_core::system_prompt(cwd, &agents, &skills.skills);
+    if args.sandbox {
+        system.push_str(&sandbox_notice(&config.sandbox));
+    }
     let Opened {
         model,
         thinking,
@@ -387,7 +402,7 @@ fn setup(args: &Args, config: &Config, cwd: &Path, interactive: bool) -> Result<
         .with_thinking(thinking)
         .with_system(system)
         .with_history(history)
-        .with_tool_context(tool_context(&config.generic.pass_env, interactive))
+        .with_executor(executor(config, args.sandbox, interactive)?)
         .with_skills(skills.skills);
     if interactive {
         agent = agent.with_background_commands();
@@ -553,18 +568,6 @@ fn open_loaded_session(
         history: data.messages,
         diffs: data.diffs,
     })
-}
-
-/// How the tools run: commands get only the environment variables
-/// [`command_env`] keeps, plus `pass_env`, go on in the background when
-/// `background`, and the files holding their whole output go with this
-/// process.
-fn tool_context(pass_env: &[String], background: bool) -> ToolContext {
-    let mut tools = ToolContext::default();
-    tools.bash.background = background;
-    tools.bash.env = Some(command_env(std::env::vars_os(), pass_env));
-    tools.bash.output_files = Some(OutputFiles::default());
-    tools
 }
 
 /// `agent` with what `config` sets: the permissions of the tools, the

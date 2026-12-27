@@ -10,6 +10,7 @@ authors.workspace = true
 clap.workspace = true
 genai.workspace = true
 mh-core.workspace = true
+mh-sandbox.workspace = true
 rustix = { workspace = true, features = ["process"] }
 serde.workspace = true
 serde_json.workspace = true

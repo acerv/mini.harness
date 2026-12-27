@@ -1539,6 +1539,7 @@ dependencies = [
  "clap",
  "genai",
  "mh-core",
+ "mh-sandbox",
  "rustix",
  "serde",
  "serde_json",

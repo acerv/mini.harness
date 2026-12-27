@@ -36,6 +36,14 @@
 //! ask = ["bash", "write", "edit"]
 //! # Tools the model does not get.
 //! deny = ["web_search"]
+//!
+//! [sandbox]
+//! # With `--sandbox`, also let the tools read and run these paths, or
+//! # change them. Without, they get the project and the system alone.
+//! read = ["~/.gitconfig", "~/.rustup"]
+//! write = ["~/.cache/ccache"]
+//! # With `--sandbox`, let commands use the network.
+//! network = false
 //! ```
 //!
 //! Only the model and the thinking effort also have options, as they
@@ -66,6 +74,8 @@ pub struct Config {
     pub generic: GenericConfig,
     #[serde(default)]
     pub permissions: PermissionsConfig,
+    #[serde(default)]
+    pub sandbox: SandboxConfig,
 }
 
 impl Default for Config {
@@ -77,6 +87,7 @@ impl Default for Config {
                 ..GenericConfig::default()
             },
             permissions: PermissionsConfig::default(),
+            sandbox: SandboxConfig::default(),
         }
     }
 }
@@ -137,6 +148,19 @@ impl PermissionsConfig {
     pub fn permissions(&self) -> Result<Permissions, Error> {
         Ok(Permissions::from_lists(&self.allow, &self.ask, &self.deny)?)
     }
+}
+
+/// The `[sandbox]` section: what `--sandbox` opens beside the project.
+#[derive(Debug, Default, Clone, Deserialize, Serialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct SandboxConfig {
+    /// Paths the tools read and run; the missing ones are skipped.
+    pub read: Vec<PathBuf>,
+    /// Paths the tools change too, which must exist.
+    pub write: Vec<PathBuf>,
+    /// Let commands use the network.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub network: bool,
 }
 
 /// State directory (`~/.mh`).
@@ -216,6 +240,10 @@ pub fn load(path: &Path, required: bool) -> Result<Config, Error> {
             *model = trimmed.to_owned();
         }
     }
+    let SandboxConfig { read, write, .. } = &mut config.sandbox;
+    for path in read.iter_mut().chain(write) {
+        *path = absolute(path).map_err(|e| error(&e))?;
+    }
     // Now, so that the error names the file.
     config.permissions.permissions().map_err(|e| error(&e))?;
     Ok(config)
@@ -238,6 +266,19 @@ fn init_default(path: &Path) -> Result<(), Error> {
         Err(e) => return Err(e.into()),
     }
     Ok(())
+}
+
+/// `path` with its leading `~` replaced by the home; a relative one would
+/// change with the working folder.
+fn absolute(path: &Path) -> Result<PathBuf, String> {
+    let path = match path.strip_prefix("~") {
+        Ok(rest) => home().ok_or("HOME is not set")?.join(rest),
+        Err(_) => path.to_owned(),
+    };
+    if !path.is_absolute() {
+        return Err(format!("{}: must start with / or ~/", path.display()));
+    }
+    Ok(path)
 }
 
 fn home() -> Option<PathBuf> {

@@ -5,9 +5,9 @@ terminal UI, or runs one prompt with the tools a coding agent needs, then
 exits.
 
 Its main features are simplicity and speed: little code, few
-dependencies, one process, and a UI that shows the work as it happens.
-It restarts [harness](https://github.com/acerv/kluis) without the sandbox:
-tools run as you, in the `mh` process.
+dependencies, and a UI that shows the work as it happens. It restarts
+[harness](https://github.com/acerv/kluis) with the sandbox as an option:
+by default tools run as you, in the `mh` process.
 
 - A full-screen terminal UI: the conversation on the left, and on the
   right the history of the whole session, to click and go back to any
@@ -15,6 +15,8 @@ tools run as you, in the `mh` process.
 - The tools a coding agent needs: read, search and edit files, run
   commands, hand work to subagents, search the web and fetch pages. See
   [Tools](docs/features.md#tools).
+- A sandbox for these tools with `--sandbox`: they change only the
+  project, offline. See [Sandbox](docs/configuration.md#sandbox).
 - Sessions you can continue, resume or fork, compacted as they grow.
 - Skills, bundled ones included, and custom commands.
 - One short config file.
@@ -34,6 +36,7 @@ export DEEPSEEK_API_KEY="sk-..."
 ```sh
 mh                                             # chat in the terminal UI
 mh "fix the typo in README.md"                 # one prompt
+mh --sandbox                                   # the tools change only this project
 git diff | mh "review this"                    # standard input appended
 mh -c "now add a test"                         # continue the latest session
 mh --resume ID --fork "try another way"        # go on in a copy of a session
@@ -59,17 +62,24 @@ All settings are listed in [Configuration](docs/configuration.md).
 
 ## Security model
 
-There is no sandbox. The model can read, change and run what you can, and
-reach any address through `bash`. Use `mh` on projects you trust, and
-review what it changes like any patch: build scripts, Makefiles,
-`.cargo/config.toml`, `package.json` scripts and git hooks run as you when
-you build, test or commit.
+By default there is no sandbox. The model can read, change and run what
+you can, and reach any address through `bash`. Use `mh` on projects you
+trust, and review what it changes like any patch: build scripts,
+Makefiles, `.cargo/config.toml`, `package.json` scripts and git hooks run
+as you when you build, test or commit.
 
 `mh` keeps the API keys of its environment and memory from the model's
 commands: they get a filtered environment, and `mh` makes itself
 non-dumpable. Files are another matter: a command can read
 `~/.mh/auth.toml` and `~/.mh/oauth.toml` like any file of yours. See
 [Environment of commands](docs/configuration.md#environment-of-commands).
+
+With `mh --sandbox` the kernel confines the tools that use files and run
+commands: they change only the project, and reach neither your home, the
+keys of `mh` nor the network. The patch still needs the same review, as
+what it leaves in the project runs as you later. See
+[Sandbox](docs/configuration.md#sandbox) for what to open and what it does
+not stop.
 
 ## Documentation
 

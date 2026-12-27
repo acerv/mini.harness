@@ -8,7 +8,7 @@ The repository is a Cargo workspace with five crates:
 | `mh-core`    | Agent loop, retry, auth, OAuth, models, prompt, sessions, compaction, permissions, skills, commands, web tools |
 | `mh-cli`     | The front end: options, config, one prompt, session saving                                                     |
 | `mh-tui`     | The `mh` binary and the terminal UI                                                                            |
-| `mh-sandbox` | A library confining a process to a project folder; it uses no other crate of ours, and none uses it yet        |
+| `mh-sandbox` | A library confining a process to a project folder; it uses no other crate of ours                              |
 
 `mh-tools` knows nothing of models: `definitions` describes the tools,
 and `execute` runs a call with a `ToolContext`, which holds the working
@@ -20,10 +20,19 @@ keeps no state: the model sends the whole plan each time.
 `mh-core` holds the tools that need more than the file system: `task`,
 `ask_user`, `web_fetch`, `web_search` and `skill`, and the agent that
 calls them all. The agent keeps the conversation as a `ChatRequest`,
-reports progress through a borrowed `Event` callback, and runs tool
-calls in its own process. This keeps the output and the persistence out
-of the core loop: `mh-cli` prints the events and saves them, and
-`mh-tui` draws them.
+reports progress through a borrowed `Event` callback, and runs the calls
+of `mh-tools` through an `Executor`. This keeps the output and the
+persistence out of the core loop: `mh-cli` prints the events and saves
+them, and `mh-tui` draws them.
+
+The `Executor` runs a call in this process or, with `--sandbox`, sends it
+to a worker: a second `mh`, started with the hidden `--tool-worker`, which
+enters the sandbox and then exchanges one JSON message per line with the
+first over standard input and output. The worker holds the `ToolContext`,
+and so the background jobs; it ends when its input closes, and one that
+died is started again at the next call. The first `mh` keeps the keys, the
+model and the UI, and does not trust what the worker sends: a line larger
+than 8 MiB ends it.
 
 `mh-sandbox` confines the process that calls `Sandbox::enter`, and all it
 starts, for good. Namespaces make every mount read-only but the project,
@@ -36,7 +45,7 @@ them. Worktrees and submodules, whose repository is elsewhere, are
 refused.
 
 A subagent, started by the `task` tool, is a second agent with an empty
-conversation that shares the `ToolContext` of the first, without `task`,
+conversation that shares the `Executor` of the first, without `task`,
 `todo` and `ask_user`. Its history is dropped once it answered, and only
 the answer joins the conversation that is saved; its tool calls and
 their results are reported as events naming the `task` call, for the UI
@@ -77,9 +86,11 @@ symbolic link.
 - Simplicity and speed first: a feature has to be worth the code it
   takes.
 - Linux only.
-- No sandbox: tools run as you, in the `mh` process. The API keys it
-  holds stay out of reach of commands, see
+- The sandbox is a choice: by default tools run as you, in the `mh`
+  process. The API keys it holds stay out of reach of commands, see
   [Environment of commands](configuration.md#environment-of-commands).
+- The sandbox confines the tools, not `mh`: it needs the network and the
+  keys, which the tools must not have.
 - Tool results are bounded JSON, so one noisy command cannot flood the
   model context.
 - Few dependencies: small code of our own comes before a crate, and a

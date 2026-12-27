@@ -96,11 +96,11 @@ fn unknown_keys_are_rejected() {
     assert!(!read_config(&out));
     assert!(stderr(&out).contains("modle"), "{}", stderr(&out));
 
-    // Nor are the sections of harness.
-    write_default(home.path(), "[sandbox]\nnetwork = true\n");
+    // Nor are the keys of harness.
+    write_default(home.path(), "[sandbox]\nenabled = true\n");
     let out = run_cli(home.path(), &[]);
     assert!(!read_config(&out));
-    assert!(stderr(&out).contains("sandbox"), "{}", stderr(&out));
+    assert!(stderr(&out).contains("enabled"), "{}", stderr(&out));
 }
 
 #[test]
