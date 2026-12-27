@@ -126,9 +126,10 @@ impl Sandbox {
     /// Confine the calling process for good.
     ///
     /// Call it before starting threads or making the process non-dumpable: it
-    /// fails otherwise. Files already open stay so. The working folder is
-    /// kept when it is in the project, and becomes the project otherwise.
-    /// After an error the process may be partly confined: it should exit.
+    /// fails otherwise. Files already open stay so, but not for the programs
+    /// it starts. The working folder is kept when it is in the project, and
+    /// becomes the project otherwise. After an error the process may be
+    /// partly confined: it should exit.
     pub fn enter(&self) -> io::Result<()> {
         let rules = landlock::deny_all()?;
         let grants = self.grants()?;
@@ -140,7 +141,8 @@ impl Sandbox {
         let cwd = Some(cwd.as_path()).filter(|cwd| cwd.starts_with(&self.project));
         std::env::set_current_dir(cwd.unwrap_or(&self.project)).context("working folder")?;
         landlock::restrict(rules, &grants)?;
-        namespaces::drop_capabilities()
+        namespaces::drop_capabilities()?;
+        close_on_exec()
     }
 
     fn grants(&self) -> io::Result<Grants> {
@@ -190,6 +192,16 @@ impl<T, E: Into<io::Error>> Context<T> for Result<T, E> {
             io::Error::new(err.kind(), format!("{what}: {err}"))
         })
     }
+}
+
+/// Keep the open files, standard ones aside, from the programs started from
+/// now on: whoever started this process may have left some open.
+fn close_on_exec() -> io::Result<()> {
+    let (first, last, flags) = (3, libc::c_uint::MAX, libc::CLOSE_RANGE_CLOEXEC);
+    // SAFETY: nothing is closed in this process.
+    check(unsafe { libc::syscall(libc::SYS_close_range, first, last, flags) })
+        .context("open files")
+        .map(drop)
 }
 
 /// The result of a system call that has no wrapper.

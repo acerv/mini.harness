@@ -7,6 +7,7 @@
 use std::fs;
 use std::io::Write;
 use std::net::TcpListener;
+use std::os::fd::AsRawFd;
 use std::os::unix::fs::symlink;
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
@@ -14,6 +15,7 @@ use std::process::{Command, Output};
 use std::sync::LazyLock;
 
 use mh_sandbox::Sandbox;
+use rustix::io::FdFlags;
 use tempfile::TempDir;
 
 /// A home for the tests, as the real one likely holds this repository.
@@ -136,6 +138,15 @@ fn outside_is_closed() {
     }
     let outside = fs::read_dir(fixture.outside()).unwrap();
     assert_eq!(outside.count(), 1);
+}
+
+#[test]
+fn open_files_are_not_inherited() {
+    let fixture = Fixture::new();
+    let file = fs::File::open(fixture.outside().join("file")).unwrap();
+    rustix::io::fcntl_setfd(&file, FdFlags::empty()).unwrap();
+    let read = format!("cat <&{}", file.as_raw_fd());
+    denied(&fixture, &fixture.sandbox(), &read, "Bad file descriptor");
 }
 
 #[test]
