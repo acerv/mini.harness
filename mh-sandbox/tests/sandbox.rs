@@ -73,7 +73,8 @@ impl Fixture {
     }
 }
 
-/// Run a script in the sandbox, from `folder` and with `$1`.
+/// Run a script in the sandbox, from `folder` and with `$1`. It gets no
+/// other variable of ours: they lead to the shell and settings of the user.
 fn run(sandbox: &Sandbox, folder: &Path, script: &str, argument: &Path) -> Output {
     let sandbox = sandbox.clone();
     let mut command = Command::new("bash");
@@ -81,6 +82,9 @@ fn run(sandbox: &Sandbox, folder: &Path, script: &str, argument: &Path) -> Outpu
         .args(["-c", script, "bash"])
         .arg(argument)
         .current_dir(folder)
+        .env_clear()
+        .env("PATH", std::env::var_os("PATH").unwrap())
+        .env("HOME", home())
         .env("LC_ALL", "C");
     let enter = move || {
         sandbox.enter().or_else(|err| {
