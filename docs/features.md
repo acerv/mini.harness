@@ -204,7 +204,7 @@ no answer passes a rule nobody checked. The schema file is at most
 
 `read`, `write`, `edit`, `ls`, `find`, `grep`, `bash`, `todo`, `task`,
 `web_fetch`, `web_search` and `skill`, plus `ask_user` in the terminal
-UI. They run in the `mh` process, as you; with `--sandbox`, those that use
+UI. They run in the `mh` process, as you; in the sandbox, those that use
 files and run commands are confined to the project, see
 [Sandbox](configuration.md#sandbox).
 

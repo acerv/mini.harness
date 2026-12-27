@@ -382,7 +382,8 @@ fn setup(args: &Args, config: &Config, cwd: &Path, interactive: bool) -> Result<
         .warnings
         .extend(clash_warnings(&commands.commands, &skills.skills));
     let mut system = mh_core::system_prompt(cwd, &agents, &skills.skills);
-    if args.sandbox {
+    let sandbox = args.sandbox || config.sandbox.enabled;
+    if sandbox {
         system.push_str(&sandbox_notice(&config.sandbox));
     }
     let Opened {
@@ -402,7 +403,7 @@ fn setup(args: &Args, config: &Config, cwd: &Path, interactive: bool) -> Result<
         .with_thinking(thinking)
         .with_system(system)
         .with_history(history)
-        .with_executor(executor(config, args.sandbox, interactive)?)
+        .with_executor(executor(config, sandbox, interactive)?)
         .with_skills(skills.skills);
     if interactive {
         agent = agent.with_background_commands();

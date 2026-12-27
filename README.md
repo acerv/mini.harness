@@ -15,8 +15,8 @@ by default tools run as you, in the `mh` process.
 - The tools a coding agent needs: read, search and edit files, run
   commands, hand work to subagents, search the web and fetch pages. See
   [Tools](docs/features.md#tools).
-- A sandbox for these tools with `--sandbox`: they change only the
-  project, offline. See [Sandbox](docs/configuration.md#sandbox).
+- A sandbox for these tools, with `--sandbox` or always: they change only
+  the project, offline. See [Sandbox](docs/configuration.md#sandbox).
 - Sessions you can continue, resume or fork, compacted as they grow.
 - Skills, bundled ones included, and custom commands.
 - One short config file.
@@ -74,10 +74,11 @@ non-dumpable. Files are another matter: a command can read
 `~/.mh/auth.toml` and `~/.mh/oauth.toml` like any file of yours. See
 [Environment of commands](docs/configuration.md#environment-of-commands).
 
-With `mh --sandbox` the kernel confines the tools that use files and run
-commands: they change only the project, and reach neither your home, the
-keys of `mh` nor the network. The patch still needs the same review, as
-what it leaves in the project runs as you later. See
+With `mh --sandbox`, or `enabled = true` in the `[sandbox]` section of the
+config, the kernel confines the tools that use files and run commands:
+they change only the project, and reach neither your home, the keys of
+`mh` nor the network. The patch still needs the same review, as what it
+leaves in the project runs as you later. See
 [Sandbox](docs/configuration.md#sandbox) for what to open and what it does
 not stop.
 

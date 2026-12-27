@@ -38,17 +38,19 @@
 //! deny = ["web_search"]
 //!
 //! [sandbox]
-//! # With `--sandbox`, also let the tools read and run these paths, or
+//! # Always run the tools in the sandbox, as with `--sandbox`.
+//! enabled = true
+//! # In the sandbox, also let the tools read and run these paths, or
 //! # change them. Without, they get the project and the system alone.
 //! read = ["~/.gitconfig", "~/.rustup"]
 //! write = ["~/.cache/ccache"]
-//! # With `--sandbox`, let commands use the network.
+//! # In the sandbox, let commands use the network.
 //! network = false
 //! ```
 //!
-//! Only the model and the thinking effort also have options, as they
-//! change from one run to the next; for the rest, `--config` picks
-//! another file.
+//! Only the model, the thinking effort and the sandbox also have options,
+//! as they change from one run to the next; for the rest, `--config`
+//! picks another file.
 
 use std::io::{ErrorKind, Write};
 use std::path::{Path, PathBuf};
@@ -150,10 +152,14 @@ impl PermissionsConfig {
     }
 }
 
-/// The `[sandbox]` section: what `--sandbox` opens beside the project.
+/// The `[sandbox]` section: whether the tools run in the sandbox, and what
+/// it opens beside the project.
 #[derive(Debug, Default, Clone, Deserialize, Serialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct SandboxConfig {
+    /// Always use the sandbox, as with `--sandbox`.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub enabled: bool,
     /// Paths the tools read and run; the missing ones are skipped.
     pub read: Vec<PathBuf>,
     /// Paths the tools change too, which must exist.

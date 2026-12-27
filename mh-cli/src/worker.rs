@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Andrea Cervesato <andrea.cervesato@linux.dev>
 
-//! Where the tools run: in this process or, with `--sandbox`, in a second
-//! `mh` that confines itself to the project before it runs any.
+//! Where the tools run: in this process or, for the sandbox, in a
+//! second `mh` that confines itself to the project before it runs any.
 //!
 //! The first one stays out of the sandbox, as it needs the network for the
 //! model, the API keys and `~/.mh`.
@@ -111,6 +111,7 @@ impl ToolWorker {
 
     fn enter_sandbox(&self) -> Result<(), Error> {
         let SandboxConfig {
+            enabled: _,
             read,
             write,
             network,

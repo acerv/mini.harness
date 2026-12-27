@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Andrea Cervesato <andrea.cervesato@linux.dev>
 
-//! Tests of `--sandbox`, which the kernel must let create user namespaces.
+//! Tests of the sandbox, for which the kernel must let `mh` create user
+//! namespaces.
 
 mod common;
 
@@ -45,20 +46,25 @@ impl Fixture {
 
     /// `mh --sandbox` running a prompt in `folder`.
     fn mh(&self, folder: &Path) -> Command {
+        let mut cmd = self.plain_mh(folder);
+        cmd.arg("--sandbox");
+        cmd
+    }
+
+    /// `mh` running a prompt in `folder`, with the sandbox left to the
+    /// config.
+    fn plain_mh(&self, folder: &Path) -> Command {
         let mut cmd = mh(&self.path("home"));
-        cmd.args(["--sandbox", "--no-session", "--model", MODEL, "hello"])
+        cmd.args(["--no-session", "--model", MODEL, "hello"])
             .current_dir(folder)
             .stdin(Stdio::null());
         cmd
     }
 
-    /// The requests of a model that calls the tool `name` once.
+    /// The requests of `mh --sandbox` to a model that calls the tool `name`
+    /// once.
     fn requests(&self, name: &str, args: Value) -> Vec<Value> {
-        let (port, server) = start_mock(vec![tool_call(name, args), text("done")]);
-        let mut cmd = self.mh(&self.path("project"));
-        let out = mock_env(&mut cmd, port).output().unwrap();
-        assert!(out.status.success(), "{out:?}");
-        server.join().unwrap()
+        requests(self.mh(&self.path("project")), name, args)
     }
 
     /// The result of the tool `name`.
@@ -80,6 +86,14 @@ impl Fixture {
         assert!(err.starts_with("error: sandbox: "), "{err}");
         assert!(err.contains(error), "{err}");
     }
+}
+
+/// The requests of `cmd` to a model that calls the tool `name` once.
+fn requests(mut cmd: Command, name: &str, args: Value) -> Vec<Value> {
+    let (port, server) = start_mock(vec![tool_call(name, args), text("done")]);
+    let out = mock_env(&mut cmd, port).output().unwrap();
+    assert!(out.status.success(), "{out:?}");
+    server.join().unwrap()
 }
 
 #[test]
@@ -132,6 +146,27 @@ fn model_knows_of_the_sandbox() {
     fixture.config("[sandbox]\nnetwork = true\n");
     let online = system(&fixture);
     assert!(!online.contains("no network"), "{online}");
+}
+
+#[test]
+fn config_turns_it_on() {
+    let fixture = Fixture::new();
+    let args = json!({ "command": format!("cat {}", fixture.path("outside/file").display()) });
+    let run = || {
+        let cmd = fixture.plain_mh(&fixture.path("project"));
+        let requests = requests(cmd, "bash", args.clone());
+        let system = requests[0]["messages"][0]["content"].to_string();
+        (system, last_tool_result(&requests[1]))
+    };
+
+    let (system, result) = run();
+    assert!(!system.contains("## Sandbox"), "{system}");
+    assert!(result.contains("content"), "{result}");
+
+    fixture.config("[sandbox]\nenabled = true\n");
+    let (system, result) = run();
+    assert!(system.contains("## Sandbox"), "{system}");
+    assert!(result.contains("Permission denied"), "{result}");
 }
 
 #[test]

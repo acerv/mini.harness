@@ -97,10 +97,10 @@ fn unknown_keys_are_rejected() {
     assert!(stderr(&out).contains("modle"), "{}", stderr(&out));
 
     // Nor are the keys of harness.
-    write_default(home.path(), "[sandbox]\nenabled = true\n");
+    write_default(home.path(), "[sandbox]\nmax_memory = 1\n");
     let out = run_cli(home.path(), &[]);
     assert!(!read_config(&out));
-    assert!(stderr(&out).contains("enabled"), "{}", stderr(&out));
+    assert!(stderr(&out).contains("max_memory"), "{}", stderr(&out));
 }
 
 #[test]

@@ -19,6 +19,7 @@ theme = "light"
 deny = ["web_search"]
 
 [sandbox]
+enabled = true
 read = ["~/.gitconfig", "~/.rustup"]
 write = ["~/.cache/ccache"]
 network = true
@@ -27,8 +28,8 @@ network = true
 An unknown key, an empty model, an unknown tool in `[permissions]`, or a
 relative path in `[sandbox]` is an error, so a typo does not go unnoticed.
 
-Only the model and the thinking effort have options too. For the rest,
-give another file with `--config`:
+Only the model, the thinking effort and the sandbox have options too. For
+the rest, give another file with `--config`:
 
 ```sh
 mh --config ~/.mh/review.toml "review the last commit"
@@ -49,9 +50,10 @@ mh --config ~/.mh/review.toml "review the last commit"
 | `permissions.allow`           | Tools that run without asking, which every tool does unless `ask` or `deny` lists it           | all tools       |
 | `permissions.ask`             | Tools that wait for an approval; not offered without a terminal UI                             | none            |
 | `permissions.deny`            | Tools the model does not get                                                                   | none            |
-| `sandbox.read`                | With `--sandbox`, paths the tools also read and run, see [Sandbox](#sandbox)                   | none            |
-| `sandbox.write`               | With `--sandbox`, paths the tools also change; they must exist                                 | none            |
-| `sandbox.network`             | With `--sandbox`, let commands use the network                                                 | `false`         |
+| `sandbox.enabled`             | Always run the tools in the [sandbox](#sandbox), like `--sandbox`                              | `false`         |
+| `sandbox.read`                | In the sandbox, paths the tools also read and run                                              | none            |
+| `sandbox.write`               | In the sandbox, paths the tools also change; they must exist                                   | none            |
+| `sandbox.network`             | In the sandbox, let commands use the network                                                   | `false`         |
 
 See [Permissions](features.md#permissions) for `*` and for a tool in
 several lists. `web_hosts` limits `web_fetch` only, not `web_search` nor
@@ -72,8 +74,11 @@ the working folder when there is none. There:
   there or in `/tmp` is lost at the end.
 - Commands have no network.
 
-The `[sandbox]` section opens more. For Rust projects and commits, this
-lets `cargo` build offline and `git` know who you are:
+With `enabled = true` in `[sandbox]`, the tools always run there, without
+the option. No option turns it off: give another file with `--config`.
+
+The other keys of `[sandbox]` open more. For Rust projects and commits,
+this lets `cargo` build offline and `git` know who you are:
 
 ```toml
 [sandbox]

@@ -25,7 +25,7 @@ of `mh-tools` through an `Executor`. This keeps the output and the
 persistence out of the core loop: `mh-cli` prints the events and saves
 them, and `mh-tui` draws them.
 
-The `Executor` runs a call in this process or, with `--sandbox`, sends it
+The `Executor` runs a call in this process or, for the sandbox, sends it
 to a worker: a second `mh`, started with the hidden `--tool-worker`, which
 enters the sandbox and then exchanges one JSON message per line with the
 first over standard input and output. The worker holds the `ToolContext`,
