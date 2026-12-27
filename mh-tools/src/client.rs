@@ -236,13 +236,14 @@ impl Worker {
             }
             Err(RecvTimeoutError::Disconnected) => {
                 let status = worker.end().map_err(failed)?;
-                format!("ended before the tools worker was ready ({status})")
+                // What it printed tells more than its status.
+                match last_bytes(&mut stderr) {
+                    Ok(printed) if !printed.is_empty() => return Err(ToolError::new(printed)),
+                    _ => format!("ended before the tools worker was ready ({status})"),
+                }
             }
         };
-        drop(worker);
-        let printed = last_bytes(&mut stderr).unwrap_or_default();
-        let message = format!("{program_name}: {reason}\n{printed}");
-        Err(ToolError::new(message.trim_end()))
+        Err(ToolError::new(format!("{program_name}: {reason}")))
     }
 
     /// Close the input of the worker and wait for it to exit, killing it

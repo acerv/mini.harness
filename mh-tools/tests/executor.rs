@@ -163,8 +163,7 @@ async fn worker_that_does_not_start_tells_why() {
     let dir = tempfile::tempdir().unwrap();
     let started = Instant::now();
     let err = start("echo no namespaces >&2; exit 42", dir.path()).unwrap_err();
-    assert!(err.message.contains("42"), "{err}");
-    assert!(err.message.ends_with("\nno namespaces"), "{err}");
+    assert_eq!(err.message, "no namespaces");
     assert!(started.elapsed() < Duration::from_secs(5));
 
     let command = |command: &[&str]| WorkerConfig {
