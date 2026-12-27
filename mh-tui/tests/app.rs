@@ -374,7 +374,7 @@ fn the_footer_tells_the_model_and_the_context() {
     let mut screen = Screen::new();
     let idle = screen.screen();
     assert!(idle.contains("❯ Type a message…"));
-    assert!(idle.contains("claude-sonnet-4-5 ▰▰▱▱▱ medium · 18.2K/200K context"));
+    assert!(idle.contains("claude-sonnet-4-5 ∿∿─── medium · 18.2K/200K context"));
 
     let usage = TokenUsage {
         input: 150_000,
@@ -384,6 +384,32 @@ fn the_footer_tells_the_model_and_the_context() {
     screen.app.apply(Update::TurnEnd(Some(usage)));
     screen.draw();
     assert!(screen.screen().contains("· 170K/200K context"));
+}
+
+#[test]
+fn the_effort_is_a_wave_from_white_to_red() {
+    let mut screen = Screen::new();
+    let efforts = [
+        (Thinking::Off, "───── off", 0x3b4261),
+        (Thinking::Low, "∿──── low", 0xc0caf5),
+        (Thinking::Medium, "∿∿─── medium", 0xe0af68),
+        (Thinking::High, "∿∿∿── high", 0xff9e64),
+        (Thinking::XHigh, "∿∿∿∿─ xhigh", 0xf7768e),
+        (Thinking::Max, "∿∿∿∿∿ max", 0xdb4b4b),
+    ];
+    for (thinking, wave, color) in efforts {
+        screen.app.status_mut().thinking = thinking;
+        screen.draw();
+        let at = screen.at(&format!("claude-sonnet-4-5 {wave}"));
+        let first = (at.0 + "claude-sonnet-4-5 ".len() as u16, at.1);
+        let fg = screen.terminal.backend().buffer()[first].fg;
+        assert_eq!(fg, Color::from_u32(color), "{wave}");
+    }
+
+    // The effort of the provider is unknown.
+    screen.app.status_mut().thinking = Thinking::Default;
+    screen.draw();
+    assert!(screen.screen().contains("claude-sonnet-4-5 default"));
 }
 
 #[test]

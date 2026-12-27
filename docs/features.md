@@ -34,9 +34,11 @@ show it in the conversation.
   forked session, a `⑂ fork of ID` row tells where the turns of the copy
   start.
 - Under the conversation, the prompt and a status line: the model, its
-  thinking effort and the context used. While the agent works, an
-  activity line over the prompt tells for how long and the tokens the
-  model wrote; a prompt of a second or more ends with
+  thinking effort and the context used. The effort is a brain wave
+  (`∿∿───`), flat when off, that gets longer and goes from white to red
+  as the effort grows. While the agent works, an activity line over the
+  prompt tells for how long and the tokens the model wrote; a prompt of
+  a second or more ends with
   `Worked for 12s · 3 tools · ↓ 1.2K tokens`.
 - The terminal title tells what the agent does (`mh: Thinking`,
   `mh: Running`, `mh: Question`), and is `mh` when idle. The title from

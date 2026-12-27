@@ -6,6 +6,7 @@
 //! those of the night variant; [`to_day`] turns a drawn screen into the
 //! day variant, for light terminals.
 
+use mh_core::Thinking;
 use ratatui::buffer::Buffer;
 use ratatui::style::{Color, Modifier, Style};
 
@@ -47,6 +48,8 @@ mod palette {
     pub const GREEN: Color = Color::Rgb(158, 206, 106);
     /// #f7768e.
     pub const RED: Color = Color::Rgb(247, 118, 142);
+    /// #db4b4b.
+    pub const RED1: Color = Color::Rgb(219, 75, 75);
     /// #73daca.
     pub const GREEN1: Color = Color::Rgb(115, 218, 202);
     /// #ff9e64.
@@ -62,7 +65,7 @@ mod palette {
 use palette::*;
 
 /// The colors of the day variant that replace those of the night one.
-const DAY: [(Color, Color); 21] = [
+const DAY: [(Color, Color); 22] = [
     (BG, Color::from_u32(0xe1e2e7)),
     (BG_DARK, Color::from_u32(0xd0d5e3)),
     (BG_HIGHLIGHT, Color::from_u32(0xc4c8da)),
@@ -79,6 +82,7 @@ const DAY: [(Color, Color); 21] = [
     (PURPLE, Color::from_u32(0x7847bd)),
     (GREEN, Color::from_u32(0x587539)),
     (RED, Color::from_u32(0xf52a65)),
+    (RED1, Color::from_u32(0xc64343)),
     (GREEN1, Color::from_u32(0x387068)),
     (ORANGE, Color::from_u32(0xb15c00)),
     (YELLOW, Color::from_u32(0x8c6c3e)),
@@ -186,6 +190,19 @@ impl tui_markdown::StyleSheet for Markdown {
 
     fn list_marker(&self) -> Style {
         Style::new().fg(ORANGE)
+    }
+}
+
+/// The style of the wave of `thinking`, from white for the least effort to
+/// red for the most.
+pub fn effort(thinking: Thinking) -> Style {
+    match thinking {
+        Thinking::Default | Thinking::Off => BORDER_IDLE,
+        Thinking::Low => Style::new().fg(FG),
+        Thinking::Medium => Style::new().fg(YELLOW),
+        Thinking::High => Style::new().fg(ORANGE),
+        Thinking::XHigh => Style::new().fg(RED),
+        Thinking::Max => Style::new().fg(RED1),
     }
 }
 

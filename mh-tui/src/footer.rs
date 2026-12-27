@@ -36,7 +36,7 @@ const PLAN_HINT: &str = "Describe what to plan… (shift+tab to leave plan mode)
 
 const SEARCH_HINT: &str = "Search the conversation…";
 
-/// Cells of the thinking effort gauge: one per level above off.
+/// Cells of the wave of the thinking effort: one per level above off.
 const EFFORT_CELLS: usize = Thinking::ALL.len() - 2;
 
 /// Percent of the size to compact at from which the context shows in the
@@ -350,17 +350,18 @@ fn editor_width(width: u16) -> usize {
     usize::from(width).saturating_sub(PROMPT.width()).max(1)
 }
 
-/// `thinking` as a gauge filled by effort, then its name; only the name
-/// for the default of the provider, whose effort is unknown.
+/// `thinking` as a brain wave, flat when off and longer with the effort,
+/// then its name; only the name for the default of the provider, whose
+/// effort is unknown.
 fn effort_spans(thinking: Thinking) -> Vec<Span<'static>> {
     let name = Span::styled(thinking.as_str(), theme::MUTED);
     let level = Thinking::ALL.iter().position(|&t| t == thinking);
-    let Some(filled) = level.and_then(|level| level.checked_sub(1)) else {
+    let Some(waves) = level.and_then(|level| level.checked_sub(1)) else {
         return vec![name];
     };
     vec![
-        Span::styled("▰".repeat(filled), theme::ACCENT),
-        Span::styled("▱".repeat(EFFORT_CELLS - filled), theme::BORDER_IDLE),
+        Span::styled("∿".repeat(waves), theme::effort(thinking)),
+        Span::styled("─".repeat(EFFORT_CELLS - waves), theme::BORDER_IDLE),
         Span::raw(" "),
         name,
     ]
