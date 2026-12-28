@@ -858,3 +858,32 @@ fn session_without_a_thinking_effort_loads_none() {
     assert!(!file.contains("thinking"), "{file}");
     assert_eq!(store.load(writer.id()).unwrap().meta.thinking, None);
 }
+
+#[test]
+fn removed_session_with_pending_repair_restarts_cleanly() {
+    let root = tempfile::tempdir().unwrap();
+    let cwd = tempfile::tempdir().unwrap();
+    let store = SessionStore::new(root.path(), cwd.path());
+    let mut writer = store.create("deepseek-chat");
+    writer.append_messages(&[ChatMessage::user("hi")]).unwrap();
+    // Append a truncated trailing line so loading records a pending repair.
+    let mut file = OpenOptions::new().append(true).open(writer.path()).unwrap();
+    file.write_all(b"{\"type\":\"message\",\"truncated")
+        .unwrap();
+    drop(file);
+
+    let loaded = store.load(writer.id()).unwrap();
+    let mut reopened = store.open(&loaded);
+    // Removing the file before the next write must write a fresh header, not NULs.
+    std::fs::remove_file(reopened.path()).unwrap();
+    reopened
+        .append_messages(&[ChatMessage::user("after remove")])
+        .unwrap();
+
+    let reloaded = store.load(reopened.id()).unwrap();
+    assert_eq!(reloaded.messages.len(), 1);
+    assert_eq!(
+        reloaded.messages[0].content.first_text(),
+        Some("after remove")
+    );
+}

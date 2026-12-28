@@ -177,15 +177,21 @@ impl SessionWriter {
                 .append(true)
                 .mode(0o600)
                 .open(&self.path)?;
+            let mut len = file.metadata()?.len();
             let mut repaired = false;
             if let Some(valid_len) = self.repair_len {
-                file.set_len(valid_len)?;
+                if valid_len <= len {
+                    if valid_len < len {
+                        file.set_len(valid_len)?;
+                        len = valid_len;
+                    }
+                    repaired = valid_len > 0;
+                }
                 // Only now: a failure leaves it to the next write.
                 self.repair_len = None;
-                repaired = valid_len > 0;
             }
             // A file that was removed since it was loaded starts again.
-            let empty = file.metadata()?.len() == 0;
+            let empty = len == 0;
             let mut buf = BufWriter::new(file);
             if repaired {
                 // Ensure the repaired file ends on a newline boundary.
