@@ -403,3 +403,19 @@ async fn subagent_does_not_expand_mentions() {
     assert_eq!(users[0]["content"], "summarize @secret.txt");
     assert!(!requests[1].to_string().contains("top-secret"));
 }
+
+#[tokio::test]
+async fn subagent_skips_final_auto_compact() {
+    let dir = tempfile::tempdir().unwrap();
+    let model = MockModel::start(vec![
+        tool_calls(&[task("t1", "work")]),
+        with_usage(500, 10, text("sub answer")),
+        with_usage(10, 5, text("done")),
+    ])
+    .await;
+    let mut agent = agent(&model, dir.path()).with_auto_compact(Some(100));
+
+    assert_eq!(prompt(&mut agent, "go").await, "done");
+    // Only the parent call, one subagent call, and the parent final turn.
+    assert_eq!(model.requests().len(), 3);
+}

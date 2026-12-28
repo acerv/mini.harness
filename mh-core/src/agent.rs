@@ -613,7 +613,7 @@ impl Agent {
                 // Messages queued meanwhile go on with the prompt.
                 if self.steering.is_empty() {
                     let answer = answer.to_owned();
-                    if need_compact {
+                    if need_compact && !self.sub {
                         self.run_auto_compact(context, false, &mut on_event).await;
                     }
                     return Ok(answer);
