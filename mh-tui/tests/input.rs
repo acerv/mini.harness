@@ -112,3 +112,29 @@ fn the_layout_wraps_and_follows_the_cursor() {
     // The cursor at the end of a full row goes to the next.
     assert_eq!((layout.cursor_row, layout.cursor_col), (1, 0));
 }
+
+#[test]
+fn layout_keeps_cursor_on_emoji_presentation_and_combining_marks() {
+    let mut input = Input::default();
+    // Heart emoji presentation sequence (U+2764 + U+FE0F) has str width 2.
+    input.set_text("line1\n❤️");
+    assert_eq!(
+        input.layout(10),
+        EditorLayout {
+            rows: vec!["line1".into(), "❤️".into()],
+            cursor_row: 1,
+            cursor_col: 2,
+        }
+    );
+
+    // A combining mark at the wrap boundary stays with its base character.
+    input.set_text("abce\u{0301}x");
+    assert_eq!(
+        input.layout(4),
+        EditorLayout {
+            rows: vec!["abce\u{0301}".into(), "x".into()],
+            cursor_row: 1,
+            cursor_col: 1,
+        }
+    );
+}

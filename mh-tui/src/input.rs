@@ -119,34 +119,34 @@ impl Input {
     /// The text cut into rows of `width` columns, and where the cursor is
     /// in them.
     pub fn layout(&self, width: usize) -> EditorLayout {
-        let (target_row, target_col) = self.cursor_pos();
         let mut rows = Vec::new();
         let mut cursor_row = 0;
         let mut cursor_col = 0;
+        let mut line_start = 0;
 
-        for (lrow, line) in self.buf.split('\n').enumerate() {
+        for line in self.buf.split('\n') {
             let mut cur = String::new();
             let mut col = 0;
-            let mut logical_col = 0;
-            let mut cursor_set = false;
 
-            if lrow == target_row && target_col == 0 {
+            if self.cursor == line_start {
                 cursor_row = rows.len();
                 cursor_col = 0;
-                cursor_set = true;
             }
 
-            for ch in line.chars() {
-                let ch_w = ch.width().unwrap_or(0);
-                if col > 0 && col + ch_w > width {
+            let mut pos = 0;
+            while pos < line.len() {
+                let end = next_cluster(line, pos);
+                let cluster = &line[pos..end];
+                let cluster_w = cluster.width();
+                if col > 0 && col + cluster_w > width {
                     rows.push(std::mem::take(&mut cur));
-                    col = 0;
                 }
-                cur.push(ch);
-                col += ch_w;
-                logical_col += ch_w;
+                cur.push_str(cluster);
+                col = cur.width();
 
-                if lrow == target_row && !cursor_set && logical_col >= target_col {
+                let abs_start = line_start + pos;
+                let abs_end = line_start + end;
+                if self.cursor > abs_start && self.cursor <= abs_end {
                     if col >= width {
                         rows.push(std::mem::take(&mut cur));
                         col = 0;
@@ -156,10 +156,11 @@ impl Input {
                         cursor_row = rows.len();
                         cursor_col = col;
                     }
-                    cursor_set = true;
                 }
+                pos = end;
             }
             rows.push(cur);
+            line_start += line.len() + 1;
         }
 
         EditorLayout {
@@ -339,13 +340,28 @@ impl Input {
     }
 }
 
+/// Byte end of the character at `start` plus any following zero-width
+/// characters (combining marks, variation selectors) so they wrap together.
+fn next_cluster(line: &str, start: usize) -> usize {
+    let mut chars = line[start..].char_indices();
+    let Some((_, first)) = chars.next() else {
+        return start;
+    };
+    let mut end = start + first.len_utf8();
+    for (rel, ch) in chars {
+        if ch.width().unwrap_or(0) != 0 {
+            return start + rel;
+        }
+        end = start + rel + ch.len_utf8();
+    }
+    end
+}
+
 /// The offset in `line` of the character at the column `col`, the end of
 /// `line` when it is shorter. A wide character takes two columns.
 fn at_column(line: &str, col: usize) -> usize {
-    let mut width = 0;
     for (i, c) in line.char_indices() {
-        width += c.width().unwrap_or(0);
-        if width > col {
+        if line[..i + c.len_utf8()].width() > col {
             return i;
         }
     }
