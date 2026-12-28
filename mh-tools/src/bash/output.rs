@@ -6,7 +6,8 @@
 
 use std::io::Write;
 
-use anstyle_parse::{Parser, Perform};
+use anstyle_parse::state::{Action, State, state_change};
+use anstyle_parse::{CharAccumulator, DefaultCharAccumulator};
 use tempfile::{Builder, NamedTempFile, TempPath};
 
 use super::{MAX_BASH_LINES, MAX_BASH_LOG_BYTES, MAX_BASH_OUTPUT};
@@ -15,17 +16,39 @@ use super::{MAX_BASH_LINES, MAX_BASH_LOG_BYTES, MAX_BASH_OUTPUT};
 /// control characters other than tab, newline and carriage return.
 ///
 /// Keeps parser state between chunks, so sequences split across reads are
-/// removed too.
+/// removed too. Uses the state machine directly so unterminated OSC
+/// sequences allocate nothing.
 #[derive(Default)]
 pub(super) struct Filter {
-    parser: Parser,
+    state: State,
+    utf8: DefaultCharAccumulator,
 }
 
 impl Filter {
     /// Append the cleaned `input` to `tail`, without trimming it.
     pub(super) fn clean(&mut self, input: &[u8], tail: &mut Tail) {
         for &byte in input {
-            self.parser.advance(tail, byte);
+            if self.state == State::Utf8 {
+                self.push_utf8(byte, tail);
+                continue;
+            }
+            let (next, action) = state_change(self.state, byte);
+            if next != State::Anywhere {
+                self.state = next;
+            }
+            match action {
+                Action::Print => tail.push_char(byte as char),
+                Action::Execute if matches!(byte, b'\t' | b'\n' | b'\r') => tail.buf.push(byte),
+                Action::BeginUtf8 => self.push_utf8(byte, tail),
+                _ => {}
+            }
+        }
+    }
+
+    fn push_utf8(&mut self, byte: u8, tail: &mut Tail) {
+        if let Some(c) = self.utf8.add(byte) {
+            tail.push_char(c);
+            self.state = State::Ground;
         }
     }
 
@@ -46,20 +69,6 @@ impl Filter {
     }
 }
 
-impl Perform for Tail {
-    fn print(&mut self, c: char) {
-        let mut buf = [0u8; 4];
-        self.buf
-            .extend_from_slice(c.encode_utf8(&mut buf).as_bytes());
-    }
-
-    fn execute(&mut self, byte: u8) {
-        if matches!(byte, b'\t' | b'\n' | b'\r') {
-            self.buf.push(byte);
-        }
-    }
-}
-
 /// The end of the output: the last [`MAX_BASH_OUTPUT`] bytes, then the
 /// last [`MAX_BASH_LINES`] lines. Overflowing bytes are streamed to a
 /// temporary file so callers can inspect the full output without re-running.
@@ -71,6 +80,11 @@ pub(super) struct Tail {
 }
 
 impl Tail {
+    fn push_char(&mut self, c: char) {
+        let mut buf = [0u8; 4];
+        self.buf
+            .extend_from_slice(c.encode_utf8(&mut buf).as_bytes());
+    }
     /// Trim in batches, so long outputs are not moved on every read.
     fn trim_batch(&mut self) {
         if self.buf.len() > 2 * MAX_BASH_OUTPUT {

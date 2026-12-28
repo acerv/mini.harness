@@ -262,6 +262,18 @@ async fn strips_control_characters() {
 }
 
 #[tokio::test]
+async fn strips_large_unterminated_osc_sequence() {
+    let out = call(
+        r"printf 'before\033]0;'; head -c 1048576 /dev/zero | tr '\0' a",
+        None,
+    )
+    .run()
+    .await
+    .unwrap();
+    assert_eq!(out.output, "before");
+}
+
+#[tokio::test]
 async fn zero_timeout_fails() {
     let err = call("true", Some(0)).run().await.unwrap_err();
     assert!(err.message.contains("timeout"), "{err}");
