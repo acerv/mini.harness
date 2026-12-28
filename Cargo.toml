@@ -11,6 +11,8 @@ members = [
 [workspace.package]
 version = "1.0.0"
 edition = "2024"
+rust-version = "1.96"
+repository = "https://github.com/acerv/mini.harness"
 license = "GPL-3.0-or-later"
 authors = ["Andrea Cervesato <andrea.cervesato@linux.dev>"]
 

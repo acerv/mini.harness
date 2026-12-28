@@ -3,6 +3,8 @@ name = "mh-sandbox"
 description = "Confine a process to a project folder, with namespaces and Landlock"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
 license.workspace = true
 authors.workspace = true
 

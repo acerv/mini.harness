@@ -106,6 +106,8 @@ not stop.
 - [Features](docs/features.md): chat, running a prompt, agent, sessions,
   tools, permissions, skills and commands
 - [Architecture](docs/architecture.md): crates and design choices
+- [Contributing](CONTRIBUTING.md): bug reports and patches
+- [Security](SECURITY.md): how to report a vulnerability
 
 ## License
 
