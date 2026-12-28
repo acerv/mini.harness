@@ -1225,3 +1225,13 @@ fn mouse_drag_on_narrow_terminal_does_not_panic() {
     let mut screen = Screen::with_width(2);
     screen.mouse(MouseEventKind::Drag(MouseButton::Left), Position::new(0, 0));
 }
+
+#[test]
+fn queued_message_on_narrow_terminal_does_not_panic() {
+    for width in 0..=3 {
+        let mut screen = Screen::with_width(width);
+        screen.app.start_prompt("go");
+        screen.app.queue("follow up".to_owned());
+        screen.draw();
+    }
+}

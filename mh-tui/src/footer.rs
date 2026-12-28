@@ -162,7 +162,10 @@ impl Footer<'_> {
             .iter()
             .take(MAX_QUEUED_ROWS)
             .map(|text| {
-                let text = truncate(text.lines().next().unwrap_or_default(), width - 2);
+                let text = truncate(
+                    text.lines().next().unwrap_or_default(),
+                    width.saturating_sub(2),
+                );
                 Line::styled(format!("↳ {text}"), theme::MUTED)
             })
             .collect();
