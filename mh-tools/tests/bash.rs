@@ -498,6 +498,41 @@ async fn background_commands_stop_with_the_last_context() {
 }
 
 #[tokio::test]
+async fn background_job_tracks_group_after_shell_closes_stdio() {
+    let ctx = BashContext {
+        output_files: Some(OutputFiles::default()),
+        ..jobs_ctx()
+    };
+    let out = job("sleep 30 >/dev/null 2>&1 &")
+        .start_in(Path::new("."), &ctx)
+        .await
+        .unwrap();
+    // Give the shell time to exit and close the pipe; the child stays in the group.
+    tokio::time::sleep(Duration::from_millis(150)).await;
+    assert_eq!(ctx.jobs.pids(), [out.pid]);
+    assert!(group_alive(out.pid));
+    drop(ctx);
+    assert!(eventually(|| !group_alive(out.pid)).await);
+}
+
+#[tokio::test]
+async fn background_job_drops_reaped_pid_after_setsid() {
+    let dir = tempfile::tempdir().unwrap();
+    let pidfile = dir.path().join("pid");
+    let ctx = BashContext {
+        output_files: Some(OutputFiles::default()),
+        ..jobs_ctx()
+    };
+    // setsid leaves the job's process group while keeping the output pipe open.
+    let cmd = format!("setsid sleep 30 & echo $! > {}", pidfile.display());
+    let _out = job(&cmd).start_in(Path::new("."), &ctx).await.unwrap();
+    assert!(eventually(|| ctx.jobs.pids().is_empty()).await);
+    if let Ok(pid) = std::fs::read_to_string(&pidfile) {
+        let _ = std::process::Command::new("kill").arg(pid.trim()).status();
+    }
+}
+
+#[tokio::test]
 async fn background_output_file_restarts_when_full() {
     let ctx = BashContext {
         output_files: Some(OutputFiles::default()),

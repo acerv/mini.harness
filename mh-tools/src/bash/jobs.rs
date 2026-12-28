@@ -4,10 +4,11 @@
 //! The commands running in the background.
 
 use std::fs::File;
-use std::io::{self, Seek, Write};
+use std::io::{self, ErrorKind, Seek, Write};
 use std::sync::{Arc, Mutex, Weak};
+use std::time::Duration;
 
-use rustix::process::{Pid, Signal, kill_process_group};
+use rustix::process::{Pid, Signal, kill_process_group, test_kill_process_group};
 use tokio::io::AsyncReadExt;
 use tokio::net::unix::pipe::Receiver;
 use tokio::process::Child;
@@ -15,6 +16,10 @@ use tokio::process::Child;
 use super::MAX_BASH_LOG_BYTES;
 use super::output::{Filter, Tail};
 use crate::lock;
+
+/// How often to check whether a detached process group has exited after
+/// its shell and output pipe are both gone.
+const GROUP_POLL: Duration = Duration::from_millis(100);
 
 /// Commands started in the background, by the pid of their process
 /// group; the groups still running are killed once the last clone is
@@ -29,9 +34,9 @@ struct JobList {
 
 impl Drop for JobList {
     fn drop(&mut self) {
-        if let Ok(pids) = self.pids.get_mut() {
-            pids.drain(..).for_each(|pid| kill_group(Some(pid)));
-        }
+        lock(&self.pids)
+            .drain(..)
+            .for_each(|pid| kill_group(Some(pid)));
     }
 }
 
@@ -51,30 +56,105 @@ impl Jobs {
 }
 
 /// Write the cleaned output of a background command to `file` until it
-/// ends, then take it off `jobs`.
-async fn log_job(mut child: Child, mut pipe: Receiver, mut file: File, jobs: Weak<JobList>) {
+/// ends, and keep its pid listed while its process group is alive.
+async fn log_job(mut child: Child, mut pipe: Receiver, file: File, jobs: Weak<JobList>) {
     let pid = child.id();
-    let log = async {
-        let mut filter = Filter::default();
-        let mut text = Tail::default();
-        let mut chunk = [0u8; 8192];
-        let mut written = 0;
-        let mut failed = false;
-        while let Ok(n @ 1..) = pipe.read(&mut chunk).await {
-            filter.clean(&chunk[..n], &mut text);
-            if !failed {
-                failed = append(&mut file, &mut written, &text.buf).is_err();
+    let mut logger = Logger::new(file);
+    let mut chunk = [0u8; 8192];
+    let mut pipe_open = true;
+    let mut exited = false;
+    let mut tracked = pid.is_some();
+
+    while pipe_open || !exited {
+        tokio::select! {
+            read = pipe.read(&mut chunk), if pipe_open => match read {
+                Ok(n @ 1..) => logger.write(&chunk[..n]),
+                _ => pipe_open = false,
+            },
+            _ = child.wait(), if !exited => {
+                exited = true;
+                // Drain output already buffered before checking if the group ended.
+                if pipe_open && logger.drain_ready(&mut pipe, &mut chunk) {
+                    pipe_open = false;
+                }
+                if let Some(p) = pid && !group_alive(p) {
+                    remove_pid(&jobs, p);
+                    tracked = false;
+                }
             }
-            text.buf.clear();
+            _ = tokio::time::sleep(GROUP_POLL), if exited && tracked => {
+                if let Some(p) = pid && !group_alive(p) {
+                    remove_pid(&jobs, p);
+                    tracked = false;
+                }
+            }
         }
-    };
-    let _ = tokio::join!(log, child.wait());
+    }
+
+    if let Some(p) = pid
+        && tracked
+    {
+        while jobs.upgrade().is_some() && group_alive(p) {
+            tokio::time::sleep(GROUP_POLL).await;
+        }
+        remove_pid(&jobs, p);
+    }
+}
+
+struct Logger {
+    file: File,
+    filter: Filter,
+    text: Tail,
+    written: u64,
+    failed: bool,
+}
+
+impl Logger {
+    fn new(file: File) -> Self {
+        Self {
+            file,
+            filter: Filter::default(),
+            text: Tail::default(),
+            written: 0,
+            failed: false,
+        }
+    }
+
+    fn write(&mut self, data: &[u8]) {
+        self.filter.clean(data, &mut self.text);
+        if !self.failed {
+            self.failed = append(&mut self.file, &mut self.written, &self.text.buf).is_err();
+        }
+        self.text.buf.clear();
+    }
+
+    /// Read any bytes already buffered in `pipe`; returns true on EOF or error.
+    fn drain_ready(&mut self, pipe: &mut Receiver, chunk: &mut [u8]) -> bool {
+        loop {
+            match pipe.try_read(chunk) {
+                Ok(0) => return true,
+                Ok(n) => self.write(&chunk[..n]),
+                Err(e) if e.kind() == ErrorKind::WouldBlock => return false,
+                Err(_) => return true,
+            }
+        }
+    }
+}
+
+fn remove_pid(jobs: &Weak<JobList>, pid: u32) {
     if let Some(jobs) = jobs.upgrade() {
         let mut pids = lock(&jobs.pids);
-        if let Some(i) = pids.iter().position(|&p| Some(p) == pid) {
+        if let Some(i) = pids.iter().position(|&p| p == pid) {
             pids.swap_remove(i);
         }
     }
+}
+
+fn group_alive(pid: u32) -> bool {
+    let Some(pid) = i32::try_from(pid).ok().and_then(Pid::from_raw) else {
+        return false;
+    };
+    !matches!(test_kill_process_group(pid), Err(rustix::io::Errno::SRCH))
 }
 
 /// Append `data` to `file`, which holds `written` bytes, starting it again
