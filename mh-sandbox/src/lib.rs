@@ -47,7 +47,6 @@ const SYSTEM: &[&str] = &[
     "/etc",
     "/etc/resolv.conf",
     "/proc",
-    "/var/lib/ca-certificates",
 ];
 
 /// Folders of temporary files, and of the sockets of services.
