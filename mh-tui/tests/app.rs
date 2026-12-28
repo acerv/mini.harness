@@ -1219,3 +1219,9 @@ fn the_conversation_has_a_scrollbar_too() {
     screen.draw();
     assert!(bar(&screen).is_empty());
 }
+
+#[test]
+fn mouse_drag_on_narrow_terminal_does_not_panic() {
+    let mut screen = Screen::with_width(2);
+    screen.mouse(MouseEventKind::Drag(MouseButton::Left), Position::new(0, 0));
+}

@@ -1133,8 +1133,9 @@ impl App {
             MouseEventKind::ScrollDown => self.scroll_down(WHEEL_ROWS),
             MouseEventKind::Down(MouseButton::Left) => {
                 self.selection = None;
-                if self.left.contains(pos) {
-                    let cell = self.cell_at(pos);
+                if self.left.contains(pos)
+                    && let Some(cell) = self.cell_at(pos)
+                {
                     self.drag = Some((cell, cell));
                 } else if self.tree.contains(pos) {
                     self.click_tree(pos);
@@ -1143,8 +1144,9 @@ impl App {
                 }
             }
             MouseEventKind::Drag(MouseButton::Left) => {
-                let cell = self.cell_at(pos);
-                if let Some((_, to)) = &mut self.drag {
+                if let Some(cell) = self.cell_at(pos)
+                    && let Some((_, to)) = &mut self.drag
+                {
                     *to = cell;
                 }
             }
@@ -1171,14 +1173,17 @@ impl App {
     }
 
     /// The transcript cell at `pos`, or the nearest one.
-    fn cell_at(&self, pos: Position) -> Cell {
+    fn cell_at(&self, pos: Position) -> Option<Cell> {
         let area = self.left;
-        let y = pos.y.clamp(area.top(), area.bottom().saturating_sub(1));
-        let x = pos.x.clamp(area.left(), area.right().saturating_sub(1));
-        (
+        if area.is_empty() {
+            return None;
+        }
+        let y = pos.y.clamp(area.top(), area.bottom() - 1);
+        let x = pos.x.clamp(area.left(), area.right() - 1);
+        Some((
             self.scroll + usize::from(y - area.y),
             usize::from(x - area.x),
-        )
+        ))
     }
 
     fn click_transcript(&mut self, row: usize) {
