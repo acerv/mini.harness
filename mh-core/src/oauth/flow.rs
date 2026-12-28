@@ -93,6 +93,7 @@ impl Token {
         let field = |name: &str| value.get(name).filter(|v| !v.is_null());
         let string = |name: &str| match field(name) {
             None => Ok(None),
+            Some(Value::String(s)) if s.is_empty() => Ok(None),
             Some(Value::String(s)) => Ok(Some(s.clone())),
             Some(_) => Err(unexpected(name)),
         };

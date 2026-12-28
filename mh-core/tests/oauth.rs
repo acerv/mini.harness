@@ -228,6 +228,7 @@ async fn token_response_that_does_not_parse_is_not_shown() {
         ("expires_in", json!("at-2"), "unexpected `expires_in`"),
         ("refresh_token", json!(42), "unexpected `refresh_token`"),
         ("access_token", Value::Null, "missing `access_token`"),
+        ("access_token", json!(""), "missing `access_token`"),
     ];
     for (field, value, what) in cases {
         let (status, mut reply) = token_reply();
@@ -239,6 +240,26 @@ async fn token_response_that_does_not_parse_is_not_shown() {
             .to_string();
         assert_eq!(err, format!("invalid token response: {what}"));
     }
+}
+
+#[tokio::test]
+async fn empty_refresh_token_keeps_previous_one() {
+    let (status, mut reply) = token_reply();
+    reply["refresh_token"] = json!("");
+    let server = WebServer::start(vec![(status, reply)]).await;
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("oauth.toml");
+    write_private(&path, &tokens("at-0", "rt-0", 1));
+    let store = OAuthStore::load(&path)
+        .unwrap()
+        .with_anthropic(anthropic(&server));
+
+    assert_eq!(
+        store.access_token(OAuthProvider::Anthropic).await.unwrap(),
+        "at-1"
+    );
+    let saved = std::fs::read_to_string(&path).unwrap();
+    assert!(saved.contains("refresh_token = \"rt-0\""), "{saved}");
 }
 
 fn anthropic(server: &WebServer) -> Anthropic {

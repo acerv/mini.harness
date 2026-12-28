@@ -122,7 +122,11 @@ impl Tokens {
     pub fn from_token(token: &Token, previous: Option<&str>) -> Self {
         Self {
             access_token: token.access_token.clone(),
-            refresh_token: (token.refresh_token.clone()).or_else(|| previous.map(str::to_owned)),
+            refresh_token: token
+                .refresh_token
+                .clone()
+                .filter(|s| !s.is_empty())
+                .or_else(|| previous.filter(|s| !s.is_empty()).map(str::to_owned)),
             expires_at: token.expires_in.map(|d| now().saturating_add(d.as_secs())),
         }
     }
