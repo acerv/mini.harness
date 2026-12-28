@@ -69,6 +69,9 @@ pub(crate) fn split_front_matter(text: &str) -> Result<Option<(FrontMatter, &str
         if line.trim_end() == "---" {
             return Ok(Some((front, &text[end..])));
         }
+        if line.trim().is_empty() {
+            continue;
+        }
         if line.starts_with([' ', '\t']) {
             if let Some(Some(value)) = current.as_deref_mut() {
                 if !value.is_empty() {

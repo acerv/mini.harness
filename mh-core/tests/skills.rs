@@ -63,7 +63,12 @@ fn parses_quotes_and_folded_descriptions() {
     skill(
         root,
         "b",
-        "\u{feff}---\nname: folded\nlicense: MIT\ndescription: >-\n  First line\n  second line\nmetadata:\n  key: value\n---\n",
+        "\u{feff}---\nname: folded\nlicense: MIT\ndescription: >-\n  First line\n\n  second line\nmetadata:\n  key: value\n---\n",
+    );
+    skill(
+        root,
+        "e",
+        "---\nname: leading-blank\ndescription: >\n\n  After blank\n---\n",
     );
     skill(root, "c", &front("long", &"x".repeat(2000)));
     skill(root, "d", &front("escape", "a\u{1b}]52;c;eA==\u{7}b"));
@@ -76,6 +81,7 @@ fn parses_quotes_and_folded_descriptions() {
     };
     assert_eq!(get("quoted"), "Say: hi");
     assert_eq!(get("folded"), "First line second line");
+    assert_eq!(get("leading-blank"), "After blank");
     assert_eq!(get("long").chars().count(), 1025);
     assert_eq!(get("escape"), "a]52;c;eA==b");
 }
