@@ -484,26 +484,28 @@ impl Agent {
     /// word of the text.
     async fn user_message(&self, text: &str, attached: Vec<Binary>) -> ChatMessage {
         let mut parts = vec![ContentPart::Text(text.to_owned())];
-        for path in mentions(text) {
-            let call = user_call(tools::READ_TOOL, json!({ "path": path }));
-            let (resp, details) = self.executor.execute(&call, |_| {}).await;
-            let Ok(out) = serde_json::from_str::<ReadOutput>(&resp.content) else {
-                continue;
-            };
-            if let Some(ToolDetails::Image(Image { mime, data })) = details {
-                parts.push(ContentPart::Text(format!("Image {path}:")));
-                parts.push(ContentPart::Binary(Binary::from_base64(mime, data, None)));
-                continue;
+        if !self.sub {
+            for path in mentions(text) {
+                let call = user_call(tools::READ_TOOL, json!({ "path": path }));
+                let (resp, details) = self.executor.execute(&call, |_| {}).await;
+                let Ok(out) = serde_json::from_str::<ReadOutput>(&resp.content) else {
+                    continue;
+                };
+                if let Some(ToolDetails::Image(Image { mime, data })) = details {
+                    parts.push(ContentPart::Text(format!("Image {path}:")));
+                    parts.push(ContentPart::Binary(Binary::from_base64(mime, data, None)));
+                    continue;
+                }
+                let mut file = format!("<file path=\"{path}\">\n{}", out.content);
+                if !file.ends_with('\n') {
+                    file.push('\n');
+                }
+                if let Some(next) = out.next_offset {
+                    file.push_str(&format!("[cut: read the rest from line {next}]\n"));
+                }
+                file.push_str("</file>");
+                parts.push(ContentPart::Text(file));
             }
-            let mut file = format!("<file path=\"{path}\">\n{}", out.content);
-            if !file.ends_with('\n') {
-                file.push('\n');
-            }
-            if let Some(next) = out.next_offset {
-                file.push_str(&format!("[cut: read the rest from line {next}]\n"));
-            }
-            file.push_str("</file>");
-            parts.push(ContentPart::Text(file));
         }
         for image in attached {
             let name = image.name.as_deref().unwrap_or_default();

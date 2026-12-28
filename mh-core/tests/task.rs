@@ -382,3 +382,24 @@ async fn read_only_task_changes_nothing() {
     let refused = result(&model.requests()[2]);
     assert!(refused.contains("read-only task"), "{refused}");
 }
+
+#[tokio::test]
+async fn subagent_does_not_expand_mentions() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("secret.txt"), "top-secret\n").unwrap();
+    let model = MockModel::start(vec![
+        tool_calls(&[task("t1", "summarize @secret.txt")]),
+        text("nothing attached"),
+        text("done"),
+    ])
+    .await;
+    let mut agent = agent(&model, dir.path());
+
+    prompt(&mut agent, "go").await;
+
+    let requests = model.requests();
+    let users = sent(&requests[1], "user");
+    assert_eq!(users.len(), 1);
+    assert_eq!(users[0]["content"], "summarize @secret.txt");
+    assert!(!requests[1].to_string().contains("top-secret"));
+}
