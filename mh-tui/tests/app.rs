@@ -603,6 +603,14 @@ fn ctrl_f_searches_the_conversation() {
     screen.key(KeyCode::Esc, KeyModifiers::NONE);
     assert!(screen.screen().contains("❯ draft"));
     assert!(!screen.screen().contains("no match"));
+
+    // Pasting while search is open fills the search, not the hidden prompt.
+    screen.ctrl('f');
+    screen.handle(Event::Paste("clippy\n".to_owned()));
+    assert!(screen.screen().contains(&format!("{n}/{n}")));
+    screen.key(KeyCode::Esc, KeyModifiers::NONE);
+    assert!(screen.screen().contains("❯ draft"));
+    assert!(!screen.screen().contains("❯ draftclippy"));
 }
 
 #[test]

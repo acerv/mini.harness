@@ -59,6 +59,14 @@ impl Search {
         }
     }
 
+    /// Paste `text` into what to look for, without control characters.
+    pub fn paste(&mut self, text: &str) {
+        let clean: String = text.chars().filter(|c| !c.is_control()).collect();
+        if self.query.paste(&clean) {
+            self.go = Some(Go::Last);
+        }
+    }
+
     /// Find the matches in `rows`, and go where the keys asked. Returns
     /// the row of the match gone to, to show it.
     pub fn update(&mut self, rows: &[Row]) -> Option<usize> {

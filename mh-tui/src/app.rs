@@ -867,6 +867,8 @@ impl App {
             Event::Paste(text) => {
                 if let Some(picker) = &mut self.picker {
                     picker.paste(&text);
+                } else if let Some(search) = &mut self.search {
+                    search.paste(&text);
                 } else if self.focus == Focus::Prompt {
                     match &mut self.ask {
                         Some(ask) => ask.answer.paste(&text),
