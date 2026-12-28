@@ -34,7 +34,7 @@ mod namespaces;
 use std::collections::BTreeMap;
 use std::fmt::Display;
 use std::io::{self, ErrorKind};
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 /// What programs need of the system, where it exists: the certificates of
 /// openSUSE and the DNS servers may be out of `/etc`.
@@ -146,7 +146,8 @@ impl Sandbox {
 
     fn grants(&self) -> io::Result<Grants> {
         let project = &self.project;
-        let home = std::env::home_dir().and_then(|home| home.canonicalize().ok());
+        let raw_home = std::env::home_dir();
+        let home = raw_home.as_ref().and_then(|home| home.canonicalize().ok());
         if project.parent().is_none() || home.as_ref().is_some_and(|home| home.starts_with(project))
         {
             return Err(refused(project, "holds the home folder: not a project"));
@@ -154,29 +155,79 @@ impl Sandbox {
 
         // A service may have the root as its home.
         let home = home.filter(|home| home.parent().is_some());
-        let empty = TEMPORARY.iter().map(PathBuf::from).chain(home);
-        let read = self.read.iter().cloned();
-        let optional = empty
-            .map(|path| (path, Access::Empty))
-            .chain(read.map(|path| (path, Access::Read)));
+        let empty = TEMPORARY.iter().map(PathBuf::from).chain(home.clone());
 
         // The last access given to a path wins.
         let mut grants = Grants::new();
-        for (path, access) in optional {
+        let mut empty_roots = Vec::new();
+        for path in empty {
             match path.canonicalize().context(path.display()) {
                 Err(err) if err.kind() == ErrorKind::NotFound => {}
                 found => {
-                    grants.insert(found?, access);
+                    let canon = found?;
+                    empty_roots.push(canon.clone());
+                    grants.insert(canon, Access::Empty);
+                }
+            }
+        }
+        let mut links = Vec::new();
+        for path in &self.read {
+            match path.canonicalize().context(path.display()) {
+                Err(err) if err.kind() == ErrorKind::NotFound => {}
+                found => {
+                    let canon = found?;
+                    if let Some(kept) = kept_path(path, raw_home.as_deref(), home.as_deref())
+                        && kept != canon
+                    {
+                        links.push((kept, Access::Read));
+                    }
+                    grants.insert(canon, Access::Read);
                 }
             }
         }
         for path in &self.write {
-            grants.insert(path.canonicalize().context(path.display())?, Access::Write);
+            let canon = path.canonicalize().context(path.display())?;
+            if let Some(kept) = kept_path(path, raw_home.as_deref(), home.as_deref())
+                && kept != canon
+            {
+                links.push((kept, Access::Write));
+            }
+            grants.insert(canon, Access::Write);
         }
         grants.insert(project.clone(), Access::Write);
         grants.extend(git::grants(project)?);
+        // Symlinked grants inside an empty folder vanish under its tmpfs
+        // unless mounted at their original path too.
+        for (kept, access) in links {
+            let in_empty = empty_roots.iter().any(|root| {
+                grants.get(root) == Some(&Access::Empty) && kept != *root && kept.starts_with(root)
+            });
+            if in_empty && !kept.starts_with(project) {
+                grants.insert(kept, access);
+            }
+        }
         Ok(grants)
     }
+}
+
+/// Absolute form of `path` keeping symlinks intact, with a symlinked
+/// `HOME` rewritten to its canonical path; `None` if it has `..`.
+fn kept_path(path: &Path, raw_home: Option<&Path>, canon_home: Option<&Path>) -> Option<PathBuf> {
+    let abs = std::path::absolute(path).ok()?;
+    let mut clean = PathBuf::new();
+    for component in abs.components() {
+        match component {
+            Component::CurDir => {}
+            Component::ParentDir => return None,
+            part => clean.push(part),
+        }
+    }
+    if let (Some(raw), Some(canon)) = (raw_home, canon_home)
+        && let Ok(rest) = clean.strip_prefix(raw)
+    {
+        return Some(canon.join(rest));
+    }
+    Some(clean)
 }
 
 /// Tells what an error is about.

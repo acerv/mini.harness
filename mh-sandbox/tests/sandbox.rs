@@ -296,6 +296,58 @@ fn grants_in_empty_folders_are_the_real_ones() {
 }
 
 #[test]
+fn symlinked_grants_in_empty_folders_stay_at_their_path() {
+    let fixture = Fixture::new();
+    let dotdir = fixture.outside().join("dotdir");
+    fs::create_dir(&dotdir).unwrap();
+    fs::write(dotdir.join("item"), "from-dotdir\n").unwrap();
+
+    let links = TempDir::new_in(home()).unwrap();
+    let link_file = links.path().join("link-file");
+    let link_dir = links.path().join("link-dir");
+    let link_parent = links.path().join("link-parent");
+    symlink(fixture.outside().join("file"), &link_file).unwrap();
+    symlink(&dotdir, &link_dir).unwrap();
+    symlink(fixture.outside(), &link_parent).unwrap();
+    let nested = link_parent.join("dotdir");
+
+    let read = fixture
+        .sandbox()
+        .read(&link_file)
+        .read(&link_dir)
+        .read(&nested);
+    assert_eq!(
+        allowed(&fixture, &read, &format!("cat {}", link_file.display())),
+        "content\n"
+    );
+    assert_eq!(
+        allowed(&fixture, &read, &format!("cat {}/item", link_dir.display())),
+        "from-dotdir\n"
+    );
+    assert_eq!(
+        allowed(&fixture, &read, &format!("cat {}/item", nested.display())),
+        "from-dotdir\n"
+    );
+    denied(
+        &fixture,
+        &read,
+        &format!("echo >> {}", link_file.display()),
+        "Read-only file system",
+    );
+
+    let write = fixture.sandbox().write(&link_file);
+    allowed(
+        &fixture,
+        &write,
+        &format!("echo more >> {}", link_file.display()),
+    );
+    assert_eq!(
+        fs::read_to_string(fixture.outside().join("file")).unwrap(),
+        "content\nmore\n"
+    );
+}
+
+#[test]
 fn other_processes_are_out_of_reach() {
     let fixture = Fixture::new();
     let sandbox = fixture.sandbox();
