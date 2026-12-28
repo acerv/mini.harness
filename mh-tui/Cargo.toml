@@ -1,6 +1,6 @@
 [package]
 name = "mh-tui"
-description = "mini.harness: a small coding agent for the terminal"
+description = "A small, fast coding agent for the Linux terminal, with a history tree and a kernel sandbox"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

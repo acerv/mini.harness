@@ -1,8 +1,9 @@
 # mini.harness
 
-A small coding agent for the terminal, for Linux. `mh` chats in a
-terminal UI, or runs one prompt with the tools a coding agent needs, then
-exits.
+A small, fast coding agent for the Linux terminal, with a history tree
+and a kernel sandbox. Chat with `mh` in its terminal UI, or give it one
+prompt from a script: it reads, edits and runs your code with the model
+you choose, hosted or local.
 
 ![A failing test explained and fixed in mh, with the history of the session on the right](docs/screenshot.png)
 
