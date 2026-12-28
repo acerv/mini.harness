@@ -256,6 +256,28 @@ async fn glob_filters_files() {
 }
 
 #[tokio::test]
+async fn glob_still_respects_gitignore_and_hash_prefix() {
+    let dir = tempfile::tempdir().unwrap();
+    files(
+        dir.path(),
+        &[
+            (".gitignore", "ignored.rs\n"),
+            ("ignored.rs", "m\n"),
+            ("kept.rs", "m\n"),
+            ("#notes.txt", "m\n"),
+            ("other.txt", "m\n"),
+        ],
+    );
+    let with = |glob: &str| GrepTool {
+        glob: Some(glob.into()),
+        ..call("m", dir.path())
+    };
+
+    assert_eq!(grep(with("*.rs")).await, "kept.rs:1: m");
+    assert_eq!(grep(with("#*")).await, "#notes.txt:1: m");
+}
+
+#[tokio::test]
 async fn walks_like_find() {
     let dir = tempfile::tempdir().unwrap();
     files(

@@ -1,16 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Andrea Cervesato <andrea.cervesato@linux.dev>
 
+use std::ffi::OsStr;
 use std::io;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc;
 
 use genai::chat::Tool;
+use globset::{GlobBuilder, GlobMatcher};
 use grep_regex::{RegexMatcher, RegexMatcherBuilder};
 use grep_searcher::{BinaryDetection, Searcher, SearcherBuilder, Sink, SinkContext, SinkMatch};
 use ignore::WalkState;
-use ignore::overrides::{Override, OverrideBuilder};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
@@ -160,8 +161,8 @@ impl GrepTool {
         if only_file && !meta.is_file() {
             return Err(ToolError::new(format!("{given}: not a regular file")));
         }
-        let overrides = match self.glob.as_deref() {
-            Some(glob) if !glob.is_empty() && !only_file => Some(overrides(&root, glob)?),
+        let glob = match self.glob.as_deref() {
+            Some(glob) if !glob.is_empty() && !only_file => Some(GlobFilter::new(glob)?),
             _ => None,
         };
         let given = given.to_owned();
@@ -185,7 +186,7 @@ impl GrepTool {
                 merge.add(given, lines);
                 return merge.finish();
             }
-            search(&root, overrides, &matcher, context, merge, &flag)
+            search(&root, glob.as_ref(), &matcher, context, merge, &flag)
         })
         .await
         .map_err(|e| ToolError::new(format!("grep: {e}")))?;
@@ -194,21 +195,46 @@ impl GrepTool {
     }
 }
 
-/// The override keeping, or with `!` dropping, the files matching `glob`.
-fn overrides(root: &Path, glob: &str) -> Result<Override, ToolError> {
-    let (not, mut glob) = match glob.strip_prefix('!') {
-        Some(rest) => ("!", rest),
-        None => ("", glob),
-    };
-    // Paths below the root never start with `./`.
-    while let Some(rest) = glob.strip_prefix("./") {
-        glob = rest;
+/// Filter keeping, or with `!` dropping, the files matching a glob.
+struct GlobFilter {
+    matcher: GlobMatcher,
+    by_path: bool,
+    negate: bool,
+}
+
+impl GlobFilter {
+    fn new(glob: &str) -> Result<Self, ToolError> {
+        let (negate, mut pattern) = match glob.strip_prefix('!') {
+            Some(rest) => (true, rest),
+            None => (false, glob),
+        };
+        // Paths below the root never start with `./`.
+        while let Some(rest) = pattern.strip_prefix("./") {
+            pattern = rest;
+        }
+        let anchored = pattern.strip_prefix('/');
+        let pattern = anchored.unwrap_or(pattern);
+        let by_path = anchored.is_some() || pattern.contains('/');
+        let matcher = GlobBuilder::new(pattern)
+            .literal_separator(true)
+            .build()
+            .map_err(|e| ToolError::new(format!("invalid glob: {e}")))?
+            .compile_matcher();
+        Ok(Self {
+            matcher,
+            by_path,
+            negate,
+        })
     }
-    let mut builder = OverrideBuilder::new(root);
-    builder
-        .add(&format!("{not}{glob}"))
-        .and_then(|b| b.build())
-        .map_err(|e| ToolError::new(format!("invalid glob: {e}")))
+
+    fn matches(&self, rel: &Path, name: &OsStr) -> bool {
+        let hit = if self.by_path {
+            self.matcher.is_match(rel)
+        } else {
+            self.matcher.is_match(name)
+        };
+        hit != self.negate
+    }
 }
 
 /// A line found in a file.
@@ -232,16 +258,13 @@ fn searcher(context: usize) -> Searcher {
 /// each file they find, and the walk stops once `merge` has enough.
 fn search(
     root: &Path,
-    overrides: Option<Override>,
+    glob: Option<&GlobFilter>,
     matcher: &RegexMatcher,
     context: usize,
     mut merge: Merge,
     cancel: &AtomicBool,
 ) -> GrepOutput {
-    let mut builder = walk::builder(root);
-    if let Some(overrides) = overrides {
-        builder.overrides(overrides);
-    }
+    let builder = walk::builder(root);
     let done = AtomicBool::new(false);
     let stopped = || cancel.load(Ordering::Relaxed) || done.load(Ordering::Relaxed);
     let file_limit = merge.file_limit();
@@ -264,11 +287,14 @@ fn search(
                         return WalkState::Continue;
                     }
                     let path = entry.path();
-                    let lines =
-                        search_file(&mut searcher, matcher, path, context, file_limit, &stopped);
                     let Ok(rel) = path.strip_prefix(root) else {
                         return WalkState::Continue;
                     };
+                    if glob.is_some_and(|filter| !filter.matches(rel, entry.file_name())) {
+                        return WalkState::Continue;
+                    }
+                    let lines =
+                        search_file(&mut searcher, matcher, path, context, file_limit, &stopped);
                     if !lines.is_empty()
                         && tx
                             .send((rel.to_string_lossy().into_owned(), lines))
