@@ -8,9 +8,8 @@ you choose, hosted or local.
 ![A failing test explained and fixed in mh, with the history of the session on the right](docs/screenshot.png)
 
 Its main features are simplicity and speed: little code, few
-dependencies, and a UI that shows the work as it happens. It restarts
-[harness](https://github.com/acerv/kluis) with the sandbox as an option:
-by default tools run as you, in the `mh` process.
+dependencies, and a UI that shows the work as it happens. The sandbox is
+an option: by default tools run as you, in the `mh` process.
 
 - A full-screen terminal UI: the conversation on the left, and on the
   right the history of the whole session, to click and go back to any
