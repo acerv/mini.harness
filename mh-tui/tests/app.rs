@@ -1235,3 +1235,20 @@ fn queued_message_on_narrow_terminal_does_not_panic() {
         screen.draw();
     }
 }
+
+#[test]
+fn scrolled_multiline_prompt_does_not_overwrite_footer_rule() {
+    let mut screen = Screen::new();
+    let lines: Vec<String> = (1..=10).map(|i| format!("line-{i:02}")).collect();
+    screen.handle(Event::Paste(lines.join("\n")));
+    // Scroll cursor back to the first line so rows 9..=10 sit past the 8-row editor.
+    for _ in 0..10 {
+        screen.key(KeyCode::Up, KeyModifiers::NONE);
+    }
+    let rendered = screen.screen();
+    assert!(rendered.contains("line-01"), "{rendered}");
+    assert!(rendered.contains("line-08"), "{rendered}");
+    assert!(!rendered.contains("line-09"), "{rendered}");
+    assert!(!rendered.contains("line-10"), "{rendered}");
+    assert!(rendered.contains("claude-sonnet-4-5"), "{rendered}");
+}

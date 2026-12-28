@@ -194,12 +194,14 @@ impl Footer<'_> {
         ])
         .areas(area);
         let border = if let Some(a) = self.activity {
-            let row = Rect {
-                y: activity.y + 1,
-                height: 1,
-                ..activity
-            };
-            frame.render_widget(self.activity_line(a), row);
+            if activity.height >= 2 {
+                let row = Rect {
+                    y: activity.y + 1,
+                    height: 1,
+                    ..activity
+                };
+                frame.render_widget(self.activity_line(a), row);
+            }
             theme::BORDER_BUSY
         } else if let Some((_, style)) = self.mode() {
             style
@@ -264,7 +266,10 @@ impl Footer<'_> {
         let layout = input.layout(editor_width(area.width));
         let shown = usize::from(area.height);
         let scroll = layout.cursor_row.saturating_sub(shown.saturating_sub(1));
-        for (i, (y, text)) in (area.top()..).zip(&layout.rows[scroll..]).enumerate() {
+        for (i, (y, text)) in (area.top()..area.bottom())
+            .zip(&layout.rows[scroll..])
+            .enumerate()
+        {
             let prefix = if scroll + i == 0 {
                 prompt.clone()
             } else {
