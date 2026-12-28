@@ -4,6 +4,8 @@ A small coding agent for the terminal, for Linux. `mh` chats in a
 terminal UI, or runs one prompt with the tools a coding agent needs, then
 exits.
 
+![A failing test explained and fixed in mh, with the history of the session on the right](docs/screenshot.png)
+
 Its main features are simplicity and speed: little code, few
 dependencies, and a UI that shows the work as it happens. It restarts
 [harness](https://github.com/acerv/kluis) with the sandbox as an option:
