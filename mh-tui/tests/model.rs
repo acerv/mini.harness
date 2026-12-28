@@ -219,6 +219,18 @@ fn live_output_keeps_lines_and_redraws_progress() {
 }
 
 #[test]
+fn live_output_caps_tab_expansion() {
+    let mut c = started();
+    c.apply(call("a", "bash", json!({ "command": "make" })));
+    c.apply(Update::ToolOutput("\t".repeat(10_000)));
+    let Step::Tool(tool) = &steps(&c)[0] else {
+        panic!("a call");
+    };
+    let live = tool.live().expect("live output");
+    assert_eq!(live.len(), 1024);
+}
+
+#[test]
 fn a_retry_drops_the_text_of_the_failed_attempt() {
     let mut c = started();
     c.apply(Update::TextDelta("half an ans".to_owned()));

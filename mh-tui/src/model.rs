@@ -104,10 +104,12 @@ impl Tool {
                     }
                 }
                 '\r' => self.live.clear(),
-                '\t' => {
+                '\t' if self.live.len() < MAX_LIVE_LINE_BYTES => {
                     let spaces = TAB_WIDTH - self.live.width() % TAB_WIDTH;
-                    self.live.extend(std::iter::repeat_n(' ', spaces));
+                    let room = MAX_LIVE_LINE_BYTES - self.live.len();
+                    self.live.extend(std::iter::repeat_n(' ', spaces.min(room)));
                 }
+                '\t' => {}
                 _ if ch.is_control() => {}
                 _ if self.live.len() < MAX_LIVE_LINE_BYTES => self.live.push(ch),
                 _ => {}
