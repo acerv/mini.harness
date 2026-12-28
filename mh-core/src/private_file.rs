@@ -110,7 +110,12 @@ pub(crate) fn replace(
 pub(crate) fn read(path: &Path, max_bytes: usize) -> Result<Option<String>, Error> {
     let error = |e: &dyn fmt::Display| format!("{}: {e}", path.display());
     let too_big = || error(&format!("file exceeds {} KiB limit", max_bytes >> 10));
-    let file = match File::open(path) {
+    // Non-blocking, so a FIFO fails `is_file` instead of hanging `open`.
+    let file = match OpenOptions::new()
+        .read(true)
+        .custom_flags(OFlags::NONBLOCK.bits() as i32)
+        .open(path)
+    {
         Ok(file) => file,
         Err(e) if e.kind() == ErrorKind::NotFound => return Ok(None),
         Err(e) => return Err(error(&e).into()),

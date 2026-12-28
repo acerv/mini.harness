@@ -230,3 +230,15 @@ async fn client_authenticates_from_auth_toml_without_env_vars() {
         "{captured}"
     );
 }
+
+#[test]
+fn load_rejects_fifo_without_blocking() {
+    use rustix::fs::{CWD, FileType, Mode, mknodat};
+
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("auth.toml");
+    mknodat(CWD, &path, FileType::Fifo, Mode::RUSR | Mode::WUSR, 0).unwrap();
+
+    let err = AuthConfig::load(&path).unwrap_err().to_string();
+    assert!(err.contains("not a regular file"), "{err}");
+}
