@@ -652,3 +652,61 @@ async fn api_key_keeps_system_prompt() {
     assert_eq!(system[0]["text"], "own prompt");
     assert_eq!(system[0]["cache_control"], json!({"type": "ephemeral"}));
 }
+
+#[tokio::test]
+async fn cancelled_refresh_still_saves_rotated_token() {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::TcpListener;
+    use tokio::sync::Notify;
+
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let received = Arc::new(Notify::new());
+    let release = Arc::new(Notify::new());
+    let server = tokio::spawn({
+        let received = Arc::clone(&received);
+        let release = Arc::clone(&release);
+        async move {
+            let (mut stream, _) = listener.accept().await.unwrap();
+            let mut buf = [0u8; 4096];
+            let _ = stream.read(&mut buf).await.unwrap();
+            received.notify_one();
+            release.notified().await;
+            let body = json!({
+                "access_token": "at-rotated",
+                "refresh_token": "rt-rotated",
+                "expires_in": 3600
+            })
+            .to_string();
+            let resp = format!(
+                "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
+                body.len()
+            );
+            stream.write_all(resp.as_bytes()).await.unwrap();
+        }
+    });
+
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("oauth.toml");
+    write_private(&path, &tokens("at-0", "rt-0", 1));
+    let store = OAuthStore::load(&path)
+        .unwrap()
+        .with_anthropic(anthropic_at(format!("http://{addr}/token")));
+
+    // Cancel the caller once the server has received the refresh request.
+    tokio::select! {
+        res = store.access_token(OAuthProvider::Anthropic) => {
+            panic!("refresh finished before cancellation: {res:?}");
+        }
+        _ = received.notified() => {}
+    }
+
+    release.notify_one();
+    server.await.unwrap();
+
+    // The detached refresh saved the rotated token without calling the server again.
+    let token = store.access_token(OAuthProvider::Anthropic).await.unwrap();
+    assert_eq!(token, "at-rotated");
+    let saved = std::fs::read_to_string(&path).unwrap();
+    assert!(saved.contains("refresh_token = \"rt-rotated\""), "{saved}");
+}

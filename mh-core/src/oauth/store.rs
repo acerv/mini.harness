@@ -11,7 +11,7 @@ use std::fs::{self, File, OpenOptions};
 use std::io::{ErrorKind, Write};
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use genai::resolver::AuthData;
 use rustix::fs::{FlockOperation, flock};
@@ -49,9 +49,9 @@ macro_rules! with_provider {
 #[derive(Debug)]
 pub struct OAuthStore {
     path: PathBuf,
-    file: Mutex<OAuthFile>,
+    file: Arc<Mutex<OAuthFile>>,
     /// Serializes refreshes within this process.
-    refresh: tokio::sync::Mutex<()>,
+    refresh: Arc<tokio::sync::Mutex<()>>,
     anthropic: Anthropic,
 }
 
@@ -62,8 +62,8 @@ impl OAuthStore {
         let file = read(&path)?;
         Ok(Self {
             path,
-            file: Mutex::new(file),
-            refresh: tokio::sync::Mutex::new(()),
+            file: Arc::new(Mutex::new(file)),
+            refresh: Arc::new(tokio::sync::Mutex::new(())),
             anthropic: Anthropic::default(),
         })
     }
@@ -153,40 +153,50 @@ impl OAuthStore {
 
     /// Credentials of `p`, refreshed when about to expire.
     async fn credentials<P: Provider>(&self, p: &P) -> Result<P::Credentials, Error> {
-        let not_logged_in = || format!("not logged in to {}", P::ID).into();
         let creds = p
             .slot(&mut self.cached())
             .clone()
-            .ok_or_else(not_logged_in)?;
+            .ok_or_else(|| not_logged_in(P::ID))?;
         if !p.expires_soon(&creds) {
             return Ok(creds);
         }
 
-        let _guard = self.refresh.lock().await;
-        let _lock = self.lock().await?;
-        // Another task or process may have refreshed or logged out already.
-        let mut file = read(&self.path)?;
-        let stored = p.slot(&mut file).clone();
-        let creds = match stored {
-            Some(creds) if p.expires_soon(&creds) => match p.refresh(&creds).await {
-                Ok(fresh) => {
-                    *p.slot(&mut file) = Some(fresh.clone());
-                    write(&self.path, &file)?;
-                    Some(fresh)
+        // Run the refresh to completion even if the caller is cancelled
+        // (e.g. by a timeout), so a rotated refresh token is not lost.
+        let path = self.path.clone();
+        let cache = Arc::clone(&self.file);
+        let refresh = Arc::clone(&self.refresh);
+        let provider = p.clone();
+        tokio::spawn(async move {
+            let _guard = refresh.lock().await;
+            let _lock = lock_file(path.clone()).await?;
+            // Another task or process may have refreshed or logged out already.
+            let mut file = read(&path)?;
+            let stored = provider.slot(&mut file).clone();
+            let creds = match stored {
+                Some(creds) if provider.expires_soon(&creds) => {
+                    match provider.refresh(&creds).await {
+                        Ok(fresh) => {
+                            *provider.slot(&mut file) = Some(fresh.clone());
+                            write(&path, &file)?;
+                            Some(fresh)
+                        }
+                        // Still good for now: the next request tries again.
+                        Err(_) if !provider.expired(&creds) => Some(creds),
+                        Err(err) => return Err(err),
+                    }
                 }
-                // Still good for now: the next request tries again.
-                Err(_) if !p.expired(&creds) => Some(creds),
-                Err(err) => return Err(err),
-            },
-            stored => stored,
-        };
-        *self.cached() = file;
-        creds.ok_or_else(not_logged_in)
+                stored => stored,
+            };
+            *cache.lock().unwrap_or_else(PoisonError::into_inner) = file;
+            creds.ok_or_else(|| not_logged_in(P::ID))
+        })
+        .await?
     }
 
     /// Apply `f` to the file on disk and save it, under the file lock.
     async fn update<R>(&self, f: impl FnOnce(&mut OAuthFile) -> R) -> Result<R, Error> {
-        let _lock = self.lock().await?;
+        let _lock = lock_file(self.path.clone()).await?;
         let mut file = read(&self.path)?;
         let out = f(&mut file);
         write(&self.path, &file)?;
@@ -197,27 +207,31 @@ impl OAuthStore {
     fn cached(&self) -> MutexGuard<'_, OAuthFile> {
         self.file.lock().unwrap_or_else(PoisonError::into_inner)
     }
+}
 
-    /// Take the exclusive lock shared by all processes; released on drop.
-    async fn lock(&self) -> Result<File, Error> {
-        let path = private_file::sibling(&self.path, ".lock");
-        tokio::task::spawn_blocking(move || -> Result<File, Error> {
-            if let Some(dir) = path.parent() {
-                private_file::create_dir(dir)?;
-            }
-            let file = OpenOptions::new()
-                .write(true)
-                .create(true)
-                .truncate(false)
-                .mode(0o600)
-                .open(&path)
-                .map_err(|e| format!("{}: {e}", path.display()))?;
-            flock(&file, FlockOperation::LockExclusive)
-                .map_err(|e| format!("{}: {e}", path.display()))?;
-            Ok(file)
-        })
-        .await?
-    }
+fn not_logged_in(provider: OAuthProvider) -> Error {
+    format!("not logged in to {provider}").into()
+}
+
+/// Take the exclusive lock shared by all processes; released on drop.
+async fn lock_file(path: PathBuf) -> Result<File, Error> {
+    let path = private_file::sibling(&path, ".lock");
+    tokio::task::spawn_blocking(move || -> Result<File, Error> {
+        if let Some(dir) = path.parent() {
+            private_file::create_dir(dir)?;
+        }
+        let file = OpenOptions::new()
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .mode(0o600)
+            .open(&path)
+            .map_err(|e| format!("{}: {e}", path.display()))?;
+        flock(&file, FlockOperation::LockExclusive)
+            .map_err(|e| format!("{}: {e}", path.display()))?;
+        Ok(file)
+    })
+    .await?
 }
 
 fn read(path: &Path) -> Result<OAuthFile, Error> {

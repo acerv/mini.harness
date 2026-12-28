@@ -172,9 +172,9 @@ fn now() -> u64 {
 }
 
 /// What a provider needs to log in and keep its login fresh.
-pub(crate) trait Provider: Send + Sync {
+pub(crate) trait Provider: Clone + Send + Sync + 'static {
     /// Credentials kept in `oauth.toml`.
-    type Credentials: Clone + Serialize + DeserializeOwned + Send + Sync;
+    type Credentials: Clone + Serialize + DeserializeOwned + Send + Sync + 'static;
 
     const ID: OAuthProvider;
 
