@@ -26,12 +26,27 @@ an option: by default tools run as you, in the `mh` process.
 
 ## Install
 
-`mh` needs Linux and a recent stable Rust toolchain.
+`mh` needs Linux, Rust 1.96 or later and a C compiler:
 
 ```sh
-cargo install --path mh-tui
-export DEEPSEEK_API_KEY="sk-..."
+git clone https://github.com/acerv/mini.harness
+cd mini.harness
+cargo install --locked --path mh-tui
 ```
+
+Then set the key of your provider, DeepSeek by default, and start it in
+your project:
+
+```sh
+export DEEPSEEK_API_KEY="sk-..."
+mh
+```
+
+See [API keys](docs/configuration.md#api-keys) for the other providers.
+Local models need no key: `mh --model ollama::qwen2.5-coder`.
+
+The sandbox also needs Linux 6.12 or later, and a system setting on
+Ubuntu 23.10 or later: see [Ubuntu](docs/configuration.md#ubuntu).
 
 ## Usage
 

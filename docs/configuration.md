@@ -101,7 +101,7 @@ sandbox cannot be set up, and never runs the tools without it instead.
 This happens when:
 
 - The kernel is older than Linux 6.12, or the system does not let users
-  create namespaces.
+  create namespaces, as on [Ubuntu](#ubuntu).
 - The project is a git worktree or a submodule, whose repository is
   elsewhere.
 - The project, or a path of `[sandbox]`, holds `~/.mh` or its keys, as
@@ -115,6 +115,19 @@ What it does not stop:
   in `ask` or `deny` of `[permissions]` to prevent it.
 - Commands can see that a path exists and the command lines of your other
   processes, and use up memory and disk.
+
+### Ubuntu
+
+From 23.10 on, AppArmor keeps the programs of users from creating the
+namespaces the sandbox needs. This allows them until the next boot:
+
+```sh
+sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+```
+
+To keep it, write the setting in a file of `/etc/sysctl.d`. It lifts the
+restriction for every program, not for `mh` alone: Ubuntu has it because
+namespaces give programs more of the kernel to attack.
 
 ## Command-line options
 
