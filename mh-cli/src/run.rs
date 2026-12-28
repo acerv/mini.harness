@@ -27,7 +27,7 @@ use std::process::ExitCode;
 use std::sync::Arc;
 
 use crate::{
-    PromptSaver, PromptStats, Session, Signals, TRUNCATED_NOTICE, out, outln, printable,
+    PromptSaver, PromptStats, Session, Signals, TRUNCATED_NOTICE, errln, out, outln, printable,
     protect_self, pruned_notice, retry_notice, summary,
 };
 use clap::Parser;
@@ -177,14 +177,14 @@ fn install_skills() -> Result<ExitCode, Error> {
             Ok(Installed::Added) => println!("Added {name}."),
             Ok(Installed::Updated) => println!("Updated {name}."),
             Ok(Installed::Current) => println!("{name} is up to date."),
-            Ok(Installed::Kept) => eprintln!(
+            Ok(Installed::Kept) => errln!(
                 "warning: kept {name}, which you changed; the new version is in {}",
                 dir.join(name)
                     .join(format!("{}.new", mh_core::SKILL_FILE))
                     .display()
             ),
             Err(err) => {
-                eprintln!("error: {name}: {}", printable(&err.to_string()));
+                errln!("error: {name}: {}", printable(&err.to_string()));
                 code = ExitCode::FAILURE;
             }
         }
@@ -222,7 +222,7 @@ async fn login(provider: OAuthProvider) -> Result<(), Error> {
         .default_key_env_name()
         .filter(|v| std::env::var_os(v).is_some_and(|v| !v.is_empty()))
     {
-        eprintln!("warning: {var} is set and is used instead of the login");
+        errln!("warning: {var} is set and is used instead of the login");
     }
     Ok(())
 }
@@ -330,7 +330,7 @@ async fn run(
         ..
     } = setup(&args, &config, &cwd, false)?;
     for warning in &warnings {
-        eprintln!("warning: {}", printable(warning));
+        errln!("warning: {}", printable(warning));
     }
     let text = mh_core::expand_command(&commands, &prompt).unwrap_or(prompt);
     let mut prompts = Prompts {
@@ -621,7 +621,7 @@ impl Prompts<'_> {
             signal = self.signals.recv() => Err(format!("stopped by signal {signal}").into()),
         };
         if let Err(err) = saver.finish(agent.history(), stats.usage, stats.context) {
-            eprintln!("warning: could not save session: {err}");
+            errln!("warning: could not save session: {err}");
         }
         res.map(|_| stats.text)
     }
@@ -676,18 +676,18 @@ fn print_event(event: Event<'_>) {
 /// Prints the notices on stderr, and nothing else.
 fn print_notices(event: Event<'_>) {
     match event {
-        Event::Truncated => eprintln!("{TRUNCATED_NOTICE}"),
+        Event::Truncated => errln!("{TRUNCATED_NOTICE}"),
         Event::Retry {
             attempt,
             delay,
             reason,
-        } => eprintln!("{}", printable(&retry_notice(attempt, delay, reason))),
+        } => errln!("{}", printable(&retry_notice(attempt, delay, reason))),
         Event::Compacting { context_tokens } => {
-            eprintln!("[auto-compacting ({context_tokens} tokens)…]");
+            errln!("[auto-compacting ({context_tokens} tokens)…]");
         }
-        Event::Compacted { before, .. } => eprintln!("[compacted {before} messages]"),
-        Event::CompactFailed(err) => eprintln!("[auto-compact failed: {}]", printable(err)),
-        Event::Pruned(count) => eprintln!("{}", pruned_notice(count)),
+        Event::Compacted { before, .. } => errln!("[compacted {before} messages]"),
+        Event::CompactFailed(err) => errln!("[auto-compact failed: {}]", printable(err)),
+        Event::Pruned(count) => errln!("{}", pruned_notice(count)),
         _ => {}
     }
 }

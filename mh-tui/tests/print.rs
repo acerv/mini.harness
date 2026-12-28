@@ -139,6 +139,32 @@ fn goes_on_when_nobody_reads_its_output() {
 }
 
 #[test]
+fn goes_on_when_nobody_reads_stderr_notices() {
+    let cut = vec![
+        delta(json!({ "content": "done" }), None),
+        delta(json!({}), Some("length")),
+    ];
+    let (port, server) = start_mock(vec![cut]);
+    let (home, cwd) = (tempdir(), tempdir());
+    let mut child = mock_env(&mut mh(home.path()), port)
+        .args(["--model", MODEL, "hi"])
+        .current_dir(cwd.path())
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    drop(child.stderr.take());
+    let out = child.wait_with_output().unwrap();
+
+    assert!(out.status.success(), "{out:?}");
+    assert_eq!(last_user(&server.join().unwrap()[0]), "hi");
+    let [file] = session_files(&home).try_into().unwrap();
+    let saved = std::fs::read_to_string(file).unwrap();
+    assert!(saved.contains("done"), "{saved}");
+}
+
+#[test]
 fn commands_get_no_api_keys() {
     let command = "echo \"key=$GENAI_1_API_KEY path=${PATH:+set}\"";
     let call = tool_call("bash", json!({ "command": command }));
