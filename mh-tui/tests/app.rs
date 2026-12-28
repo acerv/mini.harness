@@ -557,6 +557,16 @@ fn the_light_theme_draws_with_the_day_colors() {
     screen.draw();
     assert_eq!(bg(&screen, 0, 0), Color::from_u32(0xe1e2e7));
     assert_eq!(bg(&screen, tree.x, tree.y), Color::from_u32(0xd0d5e3));
+
+    // Light theme and notifications survive switching conversations.
+    screen.app.set_notify(true);
+    screen.app.reset(Conversation::default());
+    screen.draw();
+    assert_eq!(bg(&screen, 0, 0), Color::from_u32(0xe1e2e7));
+    screen.app.start_prompt("go");
+    screen.app.set_elapsed(Duration::from_secs(10));
+    screen.app.end_prompt(Some(Ok(())));
+    assert_eq!(screen.app.take_bell(), Some("Prompt done"));
 }
 
 #[test]

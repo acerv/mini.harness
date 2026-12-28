@@ -295,6 +295,8 @@ impl App {
         self.completion = old.completion;
         self.images = old.images;
         self.started = old.started;
+        self.notify = old.notify;
+        self.light = old.light;
     }
 
     pub fn expanded(&self) -> &HashSet<Block> {
