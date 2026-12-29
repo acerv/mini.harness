@@ -9,7 +9,7 @@ use std::rc::Rc;
 
 use ratatui::style::Style;
 use ratatui::text::Span;
-use tui_markdown::Options;
+use tui_markdown::{Options, StyleSheet};
 
 use crate::text::{expand_tabs, slice_spans};
 use crate::theme;
@@ -64,6 +64,8 @@ impl Cache {
 /// `text` rendered, its tables fitted in `width` columns.
 pub fn render(text: &str, width: usize) -> Vec<Hanging> {
     let text = expand_tabs(text);
+    // The style of code in a line is that of the lines of a block too.
+    let code = theme::Markdown.code();
     let options = Options::new(theme::Markdown)
         .table_row_dividers(true)
         .table_width(u16::try_from(width).unwrap_or(u16::MAX));
@@ -80,7 +82,11 @@ pub fn render(text: &str, width: usize) -> Vec<Hanging> {
                     .map(|c| if c == '>' { c } else { ' ' })
                     .collect(),
                 body: slice_spans(&line.spans, at, text.len()),
-                style: line.style,
+                style: if line.style == code {
+                    theme::CODE_BLOCK
+                } else {
+                    line.style
+                },
             }
         })
         .collect()

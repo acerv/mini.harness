@@ -9,6 +9,7 @@
 use mh_core::Thinking;
 use ratatui::buffer::Buffer;
 use ratatui::style::{Color, Modifier, Style};
+use tui_markdown::{AlertKind, StyleSheet};
 
 use crate::model::Status;
 
@@ -32,12 +33,16 @@ mod palette {
     pub const FG_DARK: Color = Color::Rgb(169, 177, 214);
     /// #3b4261.
     pub const FG_GUTTER: Color = Color::Rgb(59, 66, 97);
+    /// #414868.
+    pub const TERMINAL_BLACK: Color = Color::Rgb(65, 72, 104);
     /// #565f89.
     pub const COMMENT: Color = Color::Rgb(86, 95, 137);
     /// #737aa2.
     pub const DARK5: Color = Color::Rgb(115, 122, 162);
     /// #7aa2f7.
     pub const BLUE: Color = Color::Rgb(122, 162, 247);
+    /// #2ac3de.
+    pub const BLUE1: Color = Color::Rgb(42, 195, 222);
     /// #7dcfff.
     pub const CYAN: Color = Color::Rgb(125, 207, 255);
     /// #bb9af7.
@@ -52,6 +57,8 @@ mod palette {
     pub const RED1: Color = Color::Rgb(219, 75, 75);
     /// #73daca.
     pub const GREEN1: Color = Color::Rgb(115, 218, 202);
+    /// #1abc9c.
+    pub const TEAL: Color = Color::Rgb(26, 188, 156);
     /// #ff9e64.
     pub const ORANGE: Color = Color::Rgb(255, 158, 100);
     /// #e0af68.
@@ -65,7 +72,7 @@ mod palette {
 use palette::*;
 
 /// The colors of the day variant that replace those of the night one.
-const DAY: [(Color, Color); 22] = [
+const DAY: [(Color, Color); 25] = [
     (BG, Color::from_u32(0xe1e2e7)),
     (BG_DARK, Color::from_u32(0xd0d5e3)),
     (BG_HIGHLIGHT, Color::from_u32(0xc4c8da)),
@@ -74,9 +81,11 @@ const DAY: [(Color, Color); 22] = [
     (FG, Color::from_u32(0x3760bf)),
     (FG_DARK, Color::from_u32(0x6172b0)),
     (FG_GUTTER, Color::from_u32(0xa8aecb)),
+    (TERMINAL_BLACK, Color::from_u32(0xa1a6c5)),
     (COMMENT, Color::from_u32(0x848cb5)),
     (DARK5, Color::from_u32(0x68709a)),
     (BLUE, Color::from_u32(0x2e7de9)),
+    (BLUE1, Color::from_u32(0x188092)),
     (CYAN, Color::from_u32(0x007197)),
     (MAGENTA, Color::from_u32(0x9854f1)),
     (PURPLE, Color::from_u32(0x7847bd)),
@@ -84,6 +93,7 @@ const DAY: [(Color, Color); 22] = [
     (RED, Color::from_u32(0xf52a65)),
     (RED1, Color::from_u32(0xc64343)),
     (GREEN1, Color::from_u32(0x387068)),
+    (TEAL, Color::from_u32(0x118c74)),
     (ORANGE, Color::from_u32(0xb15c00)),
     (YELLOW, Color::from_u32(0x8c6c3e)),
     (DIFF_ADD, Color::from_u32(0xb7ced5)),
@@ -143,26 +153,32 @@ pub const HOVER: Color = BG_HIGHLIGHT;
 /// The background of the block picked with the keys or in the tree.
 pub const PICKED: Color = BG_VISUAL;
 
-/// The styles of Markdown.
+/// The lines of a block of code in Markdown.
+pub const CODE_BLOCK: Style = Style::new().fg(GREEN);
+
+/// The styles of Markdown, those of tokyonight.nvim where it has one.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Markdown;
 
-impl tui_markdown::StyleSheet for Markdown {
+impl StyleSheet for Markdown {
     fn heading(&self, level: u8) -> Style {
-        let style = Style::new().add_modifier(Modifier::BOLD);
-        match level {
-            1 | 2 => style.fg(BLUE),
-            3 => style.fg(CYAN),
-            _ => style.fg(MAGENTA),
-        }
+        let color = match level {
+            1 => BLUE,
+            2 => YELLOW,
+            3 => GREEN,
+            4 => TEAL,
+            5 => MAGENTA,
+            _ => PURPLE,
+        };
+        Style::new().fg(color).add_modifier(Modifier::BOLD)
     }
 
     fn code(&self) -> Style {
-        Style::new().fg(GREEN)
+        Style::new().fg(BLUE).bg(TERMINAL_BLACK)
     }
 
     fn link(&self) -> Style {
-        Style::new().fg(BLUE).add_modifier(Modifier::UNDERLINED)
+        Style::new().fg(TEAL).add_modifier(Modifier::UNDERLINED)
     }
 
     fn blockquote(&self) -> Style {
@@ -190,7 +206,25 @@ impl tui_markdown::StyleSheet for Markdown {
     }
 
     fn list_marker(&self) -> Style {
-        Style::new().fg(ORANGE)
+        Style::new().fg(ORANGE).add_modifier(Modifier::BOLD)
+    }
+
+    fn math_inline(&self) -> Style {
+        Style::new().fg(BLUE1)
+    }
+
+    fn math_display(&self) -> Style {
+        self.math_inline()
+    }
+
+    fn alert(&self, kind: AlertKind) -> Style {
+        Style::new().fg(match kind {
+            AlertKind::Note => BLUE,
+            AlertKind::Tip => GREEN,
+            AlertKind::Important => MAGENTA,
+            AlertKind::Warning => YELLOW,
+            AlertKind::Caution => RED,
+        })
     }
 }
 

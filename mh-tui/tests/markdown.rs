@@ -6,6 +6,7 @@
 use std::rc::Rc;
 
 use mh_tui::markdown::{Cache, Hanging, render};
+use ratatui::style::{Color, Style};
 use ratatui::text::Span;
 
 fn text(spans: &[Span]) -> String {
@@ -60,6 +61,17 @@ fn code_keeps_its_fences_and_loses_its_tabs() {
             line("", "", "```"),
         ]
     );
+}
+
+#[test]
+fn code_in_a_line_stands_out_from_a_block() {
+    let lines = render("run `ls`\n\n```\nls\n```", 40);
+    let inline = lines[0].body.iter().find(|s| s.content == "ls").unwrap();
+    assert_eq!(inline.style.fg, Some(Color::from_u32(0x7aa2f7)));
+    assert_eq!(inline.style.bg, Some(Color::from_u32(0x414868)));
+
+    let block = lines.iter().find(|l| text(&l.body) == "ls").unwrap();
+    assert_eq!(block.style, Style::new().fg(Color::from_u32(0x9ece6a)));
 }
 
 #[test]

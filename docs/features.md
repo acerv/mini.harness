@@ -31,7 +31,8 @@ screen. `--continue`, `--resume ID` and `--fork` open it on a session;
   the prompt tells for how long and the tokens the model wrote.
 - The terminal title tells what the agent does, as `mh: Running`.
 - The colors are those of Tokyo Night, or of its Day variant with
-  `theme = "light"` in the config file.
+  `theme = "light"` in the config file. Markdown has the styles of
+  tokyonight.nvim; the code in blocks is not highlighted.
 - With `notify = true` in the config file, `mh` rings the terminal bell
   when a prompt that ran for 10 seconds or more ends or asks a question.
   Terminals that take OSC 777 (foot, Ghostty, WezTerm, …) also show a

@@ -3,6 +3,7 @@
 
 //! Tests of the screen driven by the mouse and the keys.
 
+use std::collections::HashSet;
 use std::time::Duration;
 
 use mh_core::tools::Image;
@@ -567,6 +568,32 @@ fn the_light_theme_draws_with_the_day_colors() {
     screen.app.set_elapsed(Duration::from_secs(10));
     screen.app.end_prompt(Some(Ok(())));
     assert_eq!(screen.app.take_bell(), Some("Prompt done"));
+}
+
+#[test]
+fn the_light_theme_turns_every_color_of_markdown() {
+    const MARKDOWN: &str = "# 1\n## 2\n### 3\n#### 4\n##### 5\n###### 6\n\n\
+        `code` [link](url) $x$ <b>\n\n$$y$$\n\n- item\n\n```\nblock\n```\n\n\
+        | a |\n|---|\n| b |\n\n> quote\n\n> [!NOTE]\n> a\n\n> [!TIP]\n> b\n\n\
+        > [!IMPORTANT]\n> c\n\n> [!WARNING]\n> d\n\n> [!CAUTION]\n> e";
+    let mut conversation = Conversation::default();
+    conversation.start("go");
+    conversation.apply(Update::Text(MARKDOWN.to_owned()));
+    let mut app = App::new(conversation, status(), History::default());
+    let mut terminal = Terminal::new(TestBackend::new(120, 100)).unwrap();
+    let mut colors = |light| {
+        app.set_light(light);
+        terminal.draw(|frame| app.draw(frame)).unwrap();
+        let cells = terminal.backend().buffer().content.iter();
+        cells
+            .flat_map(|cell| [cell.fg, cell.bg])
+            .collect::<HashSet<_>>()
+    };
+    let night = colors(false);
+    assert!(night.contains(&Color::from_u32(0x9d7cd8)));
+    // The cell that a wide character covers has no color of its own.
+    let kept: Vec<_> = night.intersection(&colors(true)).copied().collect();
+    assert_eq!(kept, [Color::Reset]);
 }
 
 #[test]
